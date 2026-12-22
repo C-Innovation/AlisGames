@@ -1,0 +1,11 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="AlisGames/AlisGames.Android/AlisGames.Android.csproj" />
+  <Project Path="AlisGames/AlisGames.Core/AlisGames.Core.csproj" />
+  <Project Path="AlisGames/AlisGames.Desktop/AlisGames.Desktop.csproj" />
+  <Project Path="AlisGames/AlisGames/AlisGames.csproj" />
+</Solution>

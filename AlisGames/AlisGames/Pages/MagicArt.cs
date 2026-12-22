@@ -1,0 +1,83 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using AlisGames.Core;
+
+namespace AlisGames;
+
+// Each sheet contains a generator, ten main items and five secondary items.
+public sealed class MagicArt : Control
+{
+    private static readonly IBrush Gold = Brush.Parse("#FFDB76"), Ink = Brush.Parse("#211638"),
+        Teal = Brush.Parse("#00796D");
+    private static readonly Pen Outline = new(Ink, 2);
+    private static readonly Geometry Star = Geometry.Parse("M0,-12 Q2,-2 10,0 Q2,2 0,12 Q-2,2 -10,0 Q-2,-2 0,-12Z");
+    private static readonly FormattedText[] Labels = Enumerable.Range(0,11).Select(i =>
+        new FormattedText(i==0 ? "+" : i.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold), 21, Brushes.White)).ToArray();
+    private static readonly Lazy<Bitmap>[] Sheets = Enumerable.Range(0,4).Select(f =>
+        new Lazy<Bitmap>(() =>
+        {
+            using var stream = AssetLoader.Open(new Uri($"avares://AlisGames/Assets/Workshop/family{f}.png"));
+            return Bitmap.DecodeToWidth(stream, 800, BitmapInterpolationMode.HighQuality);
+        })).ToArray();
+
+    // Guides in a normalized 360-unit image. Keep gutters outside adjacent sprites.
+    private static readonly int[][] Rows = [
+        [0,88,175,267,360], [0,90,180,268,360], [0,90,180,270,360], [0,93,181,270,360]
+    ];
+
+    public override void Render(DrawingContext c)
+    {
+        void Icon(int id, int x, int y, double scale)
+        {
+            using var move = c.PushTransform(Matrix.CreateTranslation(x,y));
+            using var size = c.PushTransform(Matrix.CreateScale(scale,scale));
+            Draw(c,id,false);
+        }
+        Icon(20,0,49,1.1);
+        Icon(32,230,44,1.1);
+        Icon(1,81,0,1.76);
+        foreach (var p in new[] { (34,33), (104,20), (248,34), (309,19), (217,12) })
+        {
+            using var move = c.PushTransform(Matrix.CreateTranslation(p.Item1,p.Item2));
+            c.DrawGeometry(Gold,null,Star);
+        }
+    }
+
+    internal static void Draw(DrawingContext c, int id, bool badge = true, int rank = 0)
+    {
+        int f = Workshop.Family(id), tier = Workshop.Tier(id);
+        int index = id > 44 ? tier+10 : tier, row = index/4, col = index%4;
+        var sheet = Sheets[f].Value;
+        double sx = sheet.Size.Width/360, sy = sheet.Size.Height/360;
+        int top = Rows[f][row], bottom = Rows[f][row+1];
+        var source = new Rect((col*90+1)*sx,(top+1)*sy,88*sx,(bottom-top-2)*sy);
+        c.DrawImage(sheet,source,new Rect(3,2,94,94));
+        if (!badge) return;
+        void Tag(int value, int x, int y, IBrush bg)
+        {
+            var label = Labels[value];
+            c.DrawEllipse(bg,Outline,new Point(x,y),16,16);
+            c.DrawText(label,new Point(x-label.Width/2,y-label.Height/2));
+        }
+        if (rank>0) Tag(rank,18,18,Teal);
+        Tag(tier,81,80,tier==0 ? Teal : Ink);
+    }
+}
+
+public sealed class ItemIcon : Control
+{
+    public int Item { get; init; }
+    public int Rank { get; init; }
+    public override void Render(DrawingContext c)
+    {
+        using var scale = c.PushTransform(Matrix.CreateScale(Bounds.Width/100,Bounds.Height/100));
+        if (Item>0) MagicArt.Draw(c,Item,true,Rank);
+    }
+}

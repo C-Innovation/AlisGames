@@ -1,0 +1,118 @@
+using System;
+using System.IO;
+using AlisGames.Core;
+using AlisGames.ViewModels;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace AlisGames;
+
+public partial class MainPage : BasePage<MainPageViewModel>
+{
+    private readonly GameProfile? profile;
+    private TopLevel? host;
+    private readonly DispatcherTimer timer = new() { Interval=TimeSpan.FromSeconds(1) };
+    public MainPage() : this(null) { }
+    public MainPage(MainPageViewModel? vm) : base(vm)
+    {
+        InitializeComponent();
+        try
+        {
+            var save=Workshop.Load(MagicPage.SavePath);
+            profile=save.Profile;
+            if (save.Flasks.Level>1 || save.Flasks.Active)
+                PlayFlasks.Content=$"Продолжить · {save.Flasks.Level}";
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Wallet.Text="Счёт недоступен";
+        }
+        if (profile!=null)
+        {
+            if (profile.WorkshopStarted) Play.Content="Продолжить";
+            Wallet.Text=$"◈ {profile.Stars}";
+        }
+        SizeChanged += (_,e) =>
+        {
+            double width=e.NewSize.Width, height=e.NewSize.Height;
+            bool wide=width>=640 || width>height*1.2;
+            Cards.Orientation=wide ? Orientation.Horizontal : Orientation.Vertical;
+            double size=wide ? (width-56)/3 : Math.Min(width-24, Math.Max(235,(height-196)*.445));
+            MagicTile.Width=PairsTile.Width=FlasksTile.Width=Math.Clamp(size,120,390);
+        };
+        timer.Tick+=(_,_)=> { if (profile?.Refresh()==true) FillGoals(); };
+        AttachedToVisualTree+=(_,_) =>
+        {
+            host=TopLevel.GetTopLevel(this);
+            if (host!=null) host.BackRequested+=Back;
+        };
+        DetachedFromVisualTree+=(_,_) =>
+        {
+            timer.Stop();
+            if (host!=null) host.BackRequested-=Back;
+        };
+    }
+
+    private void Back(object? sender,RoutedEventArgs e)
+    {
+        if (!Overlay.IsVisible) return;
+        e.Handled=true;
+        CloseDaily(sender,e);
+    }
+    private void CloseDaily(object? sender,RoutedEventArgs e)
+    {
+        timer.Stop();
+        Overlay.IsVisible=false;
+        Menu.IsEnabled=true;
+    }
+    private void Daily(object? sender,RoutedEventArgs e)
+    {
+        FillGoals();
+        Menu.IsEnabled=false;
+        Overlay.IsVisible=true;
+        timer.Start();
+    }
+    private void FillGoals()
+    {
+        Goals.Children.Clear();
+        static TextBlock Label(string text,string color="#EEE7FF",int size=14) =>
+            new() { Text=text, TextWrapping=TextWrapping.Wrap, Foreground=Brush.Parse(color), FontSize=size };
+        if (profile==null) { Goals.Children.Add(Label("Не удалось прочитать сохранение.")); return; }
+        Goals.Children.Add(Label($"Баланс  ◈ {profile.Stars}     Сегодня  {profile.Earned}/10", "#FFC3F6",16));
+        foreach (var goal in Enum.GetValues<DailyGoal>())
+        {
+            if (goal==DailyGoal.Merge || goal==DailyGoal.Pairs)
+                Goals.Children.Add(Label(goal==DailyGoal.Merge ? "Волшебная мастерская" : "Найди пару","#FFDD90",17));
+            if (goal==DailyGoal.Victory) Goals.Children.Add(Label("Найди пару или Колбы","#FFDD90",17));
+            int done=profile.Progress(goal), max=profile.Target(goal);
+            var box=new StackPanel {Spacing=6};
+            box.Children.Add(Label(goal switch
+            {
+                DailyGoal.Merge => "Объединяйте предметы",
+                DailyGoal.Orders => "Выполняйте заказы",
+                DailyGoal.Pairs => "Находите одинаковые карты",
+                _ => "Победите на средней или высокой сложности в «Найди пару» или пройдите уровень «Колб» со знаком ?"
+            }));
+            var status=new Grid { ColumnDefinitions=new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing=9 };
+            status.Children.Add(Label($"{done}/{max}"));
+            var bar=new ProgressBar { Maximum=max, Value=done, Height=7, VerticalAlignment=VerticalAlignment.Center,
+                Foreground=Brush.Parse("#70E4CB"), Background=Brush.Parse("#2D244A") };
+            Grid.SetColumn(bar,1);
+            status.Children.Add(bar);
+            var prize=Label((done==max ? "✓ " : "+")+GameProfile.Prize(goal)+" ◈","#FFC3F6");
+            Grid.SetColumn(prize,2);
+            status.Children.Add(prize);
+            box.Children.Add(status);
+            Goals.Children.Add(new Border { Child=box, Background=Brush.Parse("#504175"), Padding=new Thickness(12), CornerRadius=new CornerRadius(14) });
+        }
+        Goals.Children.Add(Label("Особые алмазы начисляются автоматически. Задания обновляются в полночь. Для обмена нажмите ◈ в мастерской или в игре «Колбы».", "#DBCFF2",13));
+    }
+
+    private void OpenFlasks(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Flasks);
+    private void OpenPairs(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Pairs);
+    private void OpenGame(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Magic);
+}

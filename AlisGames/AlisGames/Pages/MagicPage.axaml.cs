@@ -1,0 +1,477 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using AlisGames.Core;
+using AlisGames.ViewModels;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
+using static AlisGames.Core.Workshop;
+
+namespace AlisGames;
+
+public partial class MagicPage : BasePage<MagicViewModel>
+{
+    internal static readonly string SavePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlisGames", "magic-v1.bin");
+    private Workshop G => ViewModel.Game;
+    private int Selected => Board.Selected < 0 ? 0 : G[Board.Selected];
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private bool saveError;
+    private int previousStars;
+    private readonly HashSet<int> offered = new();
+    private IEnumerable<int> Triples => Enumerable.Range(45,20).Where(i => Tier(i) == 5 && G.Amount(i) >= 3);
+
+    private readonly string saveFile;
+    public MagicPage() : this(SavePath) { }
+
+    public MagicPage(string saveFile) : base(new MagicViewModel())
+    {
+        this.saveFile = saveFile;
+        InitializeComponent();
+        try { ViewModel.Game = Workshop.Load(saveFile); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            saveError = true;
+        }
+        Board.Game = G;
+        previousStars = G.Profile.Stars;
+        Board.Changed += Update;
+        Board.Cooling += Cooldown;
+        timer.Tick += (_, _) =>
+        {
+            if (G.Recover()) Stats();
+            if (Source(Selected) && !saveError && !G.Full) Hint.Text = SourceInfo(Selected);
+            Board.InvalidateVisual();
+            refreshDialog?.Invoke();
+        };
+        AttachedToVisualTree += (_, _) =>
+        {
+            timer.Start();
+            host = TopLevel.GetTopLevel(this);
+            if (host != null) host.BackRequested += SystemBack;
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            timer.Stop();
+            if (host != null) host.BackRequested -= SystemBack;
+        };
+        Update(false);
+        if (saveError) Hint.Text = "Не удалось прочитать сохранение. Запись отключена.";
+    }
+
+    private TopLevel? host;
+    private Action? refreshDialog;
+    private void SystemBack(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (Shade.IsVisible) { Close(); return; }
+        Show("Вернуться в главное меню?");
+        Body.Children.Add(Text("Прогресс сохранится на этом устройстве."));
+        Confirm(() => Back(null,e));
+    }
+
+    private void ToggleAudio(object? sender, RoutedEventArgs e)
+    {
+        G.Sound = !G.Sound;
+        Update(true);
+        if (G.Sound) GameAudio.Play?.Invoke("merge");
+    }
+
+    private void Cooldown(int f)
+    {
+        Show("Перезарядка");
+        Body.Children.Add(Icon(SourceId(f),80,G.Rank(f)));
+        var hint = Text("");
+        Body.Children.Add(hint);
+        var skip = ActionButton("", () => { if (G.Skip(f)) Finish(); },true);
+        Body.Children.Add(skip);
+        refreshDialog = () =>
+        {
+            int left = G.Remaining(f), price = G.SkipPrice(f);
+            if (left == 0) { Close(); Update(false); return; }
+            hint.Text = $"{Workshop.Name(SourceId(f))} · осталось {left} с   ·   ◆ {G.Gems}";
+            skip.IsEnabled = G.Gems >= price;
+            skip.Content = Text($"ϟ  →  ◆ {price}", "#FFE293");
+            if (!skip.IsEnabled) hint.Text += $"\nНе хватает ◆ {price-G.Gems}";
+        };
+        refreshDialog();
+    }
+
+    private string SourceInfo(int id)
+    {
+        int f = Family(id), wait = G.Remaining(f);
+        if (wait > 0) return $"Перезарядка · {wait} с · нажмите для ускорения";
+        return G.Energy == 0 ? "Нет энергии. +1 каждую минуту." :
+            $"{Workshop.Name(id)} · ур. {G.Rank(f)} · {G.Available(f)}/{G.Capacity(f)} · нажмите или удерживайте";
+    }
+
+    private void Stats()
+    {
+        Audio.Symbol = G.Sound ? "Выключить звук" : "Включить звук";
+        Rank.Content = G.Level == 100 ? "Ур. 100 ★" : $"Ур. {G.Level} · {G.Xp}/{G.Needed} XP";
+        Special.Content = $"◈ {G.Profile.Stars}";
+        Balance.Text = $"◆ {G.Gems}";
+        Power.Text = $"ϟ {G.Energy}/{G.MaxEnergy}";
+        ToolTip.SetTip(Store, $"Склад {Enumerable.Range(0,G.Slots).Count(i => G.Stored(i)!=0)}/{G.Slots}");
+    }
+
+    private void Update(bool changed)
+    {
+        if (changed && !saveError)
+        {
+            G.Profile.WorkshopStarted=true;
+            try { G.Save(saveFile); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { saveError = true; }
+        }
+        if (G.Profile.Stars > previousStars && !saveError)
+            Fireworks.ShowReward($"Задание дня  +{G.Profile.Stars-previousStars} ◈");
+        previousStars=G.Profile.Stars;
+        Stats();
+        int id = Selected;
+        Remove.IsVisible = id > 0 && !Source(id);
+        Trade.IsVisible = Triples.Any();
+        Hint.Text = saveError ? "Запись недоступна. Изменения не сохранятся." :
+            G.Full && (id == 0 || Source(id)) ? "Поле заполнено. Соедините пару или откройте склад." :
+            id == 0 ? "Выберите источник, затем нажмите ещё раз или удерживайте." :
+            Source(id) ? SourceInfo(id) :
+            $"{Workshop.Name(id)} · {Tier(id)}/{Limit(id)}" +
+            (Tier(id) == Limit(id) ? " · Высшая ступень!" : " → " + Workshop.Name(id + 1));
+        Board.InvalidateVisual();
+        if (changed || Orders.Children.Count == 0) BuildOrders();
+        offered.RemoveWhere(x => G.Amount(x) < 3);
+        if (!Shade.IsVisible && Triples.FirstOrDefault(x => !offered.Contains(x)) is > 0 and var triple)
+            Offer(triple);
+    }
+
+    private void Back(object? sender, RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Main);
+    private void Close(object? sender = null, RoutedEventArgs? e = null)
+    {
+        refreshDialog = null;
+        Shade.IsVisible = false;
+        Surface.IsEnabled = true;
+        Body.Children.Clear();
+    }
+    private void Show(string title)
+    {
+        refreshDialog = null;
+        Board.StopInput();
+        Heading.Text = title;
+        Body.Children.Clear();
+        Scroll.Offset = default;
+        Surface.IsEnabled = false;
+        Shade.IsVisible = true;
+    }
+    private static TextBlock Text(string value, string color = "#FFFFFF") => new()
+    {
+        Text = value, Foreground = Brush.Parse(color), TextWrapping = TextWrapping.Wrap
+    };
+    private static ItemIcon Icon(int id, int size = 46, int rank = 0) =>
+        new() { Item = id, Width = size, Height = size, Rank = rank };
+    private static Button ActionButton(object content, Action action, bool active = false)
+    {
+        var b = new Button { Content = content, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+            Background = Brush.Parse(active ? "#127369" : "#51427B") };
+        b.Click += (_, _) => action();
+        return b;
+    }
+    private void Finish()
+    {
+        Close();
+        Board.Selected = -1;
+        Update(true);
+    }
+
+    private void Confirm(Action action, bool enabled=true)
+    {
+        var button = new GameButton { Symbol="Подтвердить", Background=Brush.Parse("#157468"),
+            IsEnabled=enabled, HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Center, Width=96 };
+        button.Opacity = enabled ? 1 : .45;
+        button.Click += (_,_) => action();
+        Body.Children.Add(button);
+    }
+
+    private void SpecialTrade(object? sender, RoutedEventArgs e)
+    {
+        Show("Особые алмазы");
+        Body.Children.Add(Text($"Общий баланс  ◈ {G.Profile.Stars}", "#FFB5F7"));
+        Body.Children.Add(Text("Особые алмазы дают за задания дня в главном меню. Выберите награду за один алмаз."));
+        void Option(string caption, bool energy)
+        {
+            var button = ActionButton(caption, () =>
+            {
+                Show("Подтвердите обмен");
+                Body.Children.Add(Text(caption));
+                Confirm(() =>
+                {
+                    if (!G.TradeStar(energy)) return;
+                    Finish();
+                    if (!saveError) Fireworks.ShowReward(energy ? "+50 энергии" : "+100 алмазов");
+                });
+            },true);
+            button.IsEnabled = !saveError && G.Profile.Stars>0;
+            Body.Children.Add(button);
+        }
+        Option("1 ◈   →   100 ◆   Алмазы",false);
+        Option("1 ◈   →   50 ϟ   Энергия",true);
+    }
+
+    private void AutoMerge(object? sender, RoutedEventArgs e)
+    {
+        Show("Автообъединение");
+        var (price,lost) = G.PreviewMerge();
+        Body.Children.Add(Text(price == 0 ? "Нет доступных пар." :
+            $"Объединить все пары, включая новые? Всего слияний — {price}."));
+        Body.Children.Add(Text($"Стоимость ◆ {price}   ·   Баланс ◆ {G.Gems}", "#FFE293"));
+        foreach (int number in lost)
+            Body.Children.Add(Text($"Заказ {number} станет недоступен. Слияние израсходует нужные предметы.", "#FFBC89"));
+        if (price > G.Gems) Body.Children.Add(Text("(Недостаточно алмазов)", "#FF7887"));
+        Confirm(() =>
+        {
+            int balance = G.Profile.Stars;
+            if (!G.MergeAll(price)) return;
+            Board.ResetVisuals();
+            Finish();
+            if (G.Profile.Stars == balance) Fireworks.ShowReward($"Слияний · {price}");
+            if (G.Sound) GameAudio.Play?.Invoke("merge");
+        },price>0 && G.Gems>=price);
+    }
+
+    private void RestartGame(object? sender, RoutedEventArgs e)
+    {
+        Show("Начать мастерскую заново?");
+        Body.Children.Add(Text("Уровень, поле, склад, алмазы и энергия будут сброшены. Отменить это действие нельзя.", "#FFABAC"));
+        Body.Children.Add(Text("Родительский пароль и настройка звука сохранятся."));
+        Confirm(() =>
+        {
+            var fresh = G.Restart();
+            try { fresh.Save(saveFile); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Body.Children.Add(Text("Не удалось сохранить новую игру.", "#FF7887"));
+                return;
+            }
+            Board.ResetVisuals();
+            ViewModel.Game = Board.Game = fresh;
+            offered.Clear();
+            Close();
+            Orders.Children.Clear();
+            Update(false);
+        },!saveError);
+    }
+
+    private void Discard(object? sender, RoutedEventArgs e)
+    {
+        if (Selected == 0 || Source(Selected)) return;
+        Show("Убрать предмет?");
+        Body.Children.Add(Text(Workshop.Name(Selected)));
+        Confirm(() => { G.Remove(Board.Selected); Finish(); });
+    }
+
+    private void BuildOrders()
+    {
+        Orders.Children.Clear();
+        foreach (int i in Enumerable.Range(0,3))
+        {
+            int collected = G.Collected(i), required = G.Length(i);
+            bool ready = collected == required;
+            var pair = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 3 };
+            for (int j = 0; j < required; j++)
+            {
+                bool present = G.Ready(i,j);
+                var item = Icon(G.Request(i,j),required==3 ? 34 : 49);
+                item.Opacity = present ? 1 : .60;
+                pair.Children.Add(new Border { Child = item, CornerRadius = new(12),
+                    Background = Brush.Parse(present ? "#237F74" : "#30254F") });
+            }
+            var box = new StackPanel { Spacing = 3 };
+            box.Children.Add(pair);
+            var caption = Text((ready ? "✓ " : $"{collected}/{required}  ") + Reward(i), "#FFE198");
+            caption.FontSize = 12;
+            box.Children.Add(new Viewbox { Child=caption, Width=105, Height=16, StretchDirection=StretchDirection.DownOnly });
+            Orders.Children.Add(ActionButton(box, () => Order(i), ready));
+        }
+    }
+    private string Reward(int i) => $"+{G.Points(i)} XP" + (G.Bonus(i)>0 ? $"  ◆{G.Bonus(i)}" : "") +
+        (G.Bonus(i,true)>0 ? $"  ϟ{G.Bonus(i,true)}" : "");
+    private void Order(int i)
+    {
+        int collected = G.Collected(i);
+        Show($"Заказ {i+1}  ·  {collected}/{G.Length(i)}");
+        for (int j=0;j<G.Length(i);j++)
+        {
+            int id = G.Request(i,j);
+            var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(Icon(id));
+            row.Children.Add(Text((G.GivesEnergy(i,j) ? "ϟ " : "◆ ")+G.ItemReward(i,j),"#FFDC83"));
+            row.Children.Add(Text(Workshop.Name(id) + (G.Ready(i,j) ? " ✓" : " · нужен ещё")));
+            Body.Children.Add(new Viewbox { Child = row, StretchDirection = StretchDirection.DownOnly });
+        }
+        Body.Children.Add(Text("Награда  " + Reward(i), "#FFDE8C"));
+        Body.Children.Add(Text(G.Ready(i) ? "Передать предметы и получить награду?" : "Соберите предметы на поле."));
+        Confirm(() =>
+        {
+            int old = G.Level;
+            string earned = Reward(i);
+            int before = G.Profile.Stars;
+            if (!G.Complete(i))
+            {
+                BuildOrders();
+                Order(i);
+                return;
+            }
+
+            if (G.Sound) GameAudio.Play?.Invoke("order");
+            Finish();
+            Fireworks.ShowReward(earned + (G.Profile.Stars > before ? $"  +{G.Profile.Stars-before} ◈" : ""));
+            if (G.Level > old)
+            {
+                Show($"Уровень {G.Level}!");
+                for (int l=old+1;l<=G.Level;l++) Body.Children.Add(Prize(l));
+            }
+        },G.Ready(i));
+    }
+
+    private Control Prize(int level)
+    {
+        int u = Upgrade(level);
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+        var number = Text((level <= G.Level ? "✓ " : "") + level, "#FFD878");
+        number.Width = 48;
+        row.Children.Add(number);
+        void AddIcon(string path, string color, string value)
+        {
+            var icon = new Avalonia.Controls.Shapes.Path
+            {
+                Data = Geometry.Parse(path), Fill = Brush.Parse(color), Stroke = Brushes.White,
+                StrokeThickness = 1, Width = 24, Height = 26, Stretch = Stretch.Uniform,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+            };
+            row.Children.Add(icon);
+            var amount = Text(value);
+            amount.Width = 46;
+            row.Children.Add(amount);
+        }
+        AddIcon("M14 1 L2 16 H10 L6 29 24 10 H15 L20 1Z", "#FFB42B", "100");
+        AddIcon("M1 10 L7 2 H21 L27 10 14 26Z M1 10 H27 M7 2 L14 26 21 2", "#4BC9FF", LevelGems(level).ToString());
+        if (u>=0) row.Children.Add(Icon(SourceId(u%4),46,2+u/4));
+        return new Border { Background = Brush.Parse(level <= G.Level ? "#285560" : "#47376C"),
+            CornerRadius = new(12), Padding = new(9,5), Height = 58,
+            Child = new Viewbox { Child = row, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Left } };
+    }
+    private void Levels(object? sender, RoutedEventArgs e)
+    {
+        Show("Награды уровней");
+        Body.Children.Add(Text("Каждый уровень повышает предел энергии на 20. Награды начисляются автоматически."));
+        if (G.Level == 100) Body.Children.Add(Text("Все награды получены!"));
+        for (int l=G.Level+1;l<=100;l++)
+            Body.Children.Add(Prize(l));
+    }
+
+    private void Trades(object? sender, RoutedEventArgs e) => Offer(Triples.First());
+    private void Offer(int id)
+    {
+        offered.Add(id);
+        Show("Обменять три предмета?");
+        Body.Children.Add(Icon(id,72));
+        Body.Children.Add(Text("3 × " + Workshop.Name(id) + ". Можно закрыть окно и обменять позже."));
+        void Swap(bool energy) { if (G.Exchange(id, energy)) Finish(); }
+        Body.Children.Add(ActionButton("ϟ  +10", () => Swap(true),true));
+        Body.Children.Add(ActionButton("◆  +50", () => Swap(false),true));
+        foreach (int other in Triples.Where(x => x != id))
+            Body.Children.Add(ActionButton(Icon(other), () => Offer(other)));
+    }
+
+    private void Storage(object? sender, RoutedEventArgs e)
+    {
+        Show($"Хранилище · {G.Slots}/10");
+        bool selected = Selected > 0 && !Source(Selected);
+        Body.Children.Add(Text(selected ? $"Выбрано «{Workshop.Name(Selected)}». Нажмите на пустое место." :
+            "Выберите предмет на поле перед открытием склада. Нажмите на сохранённый предмет, чтобы вернуть его на поле."));
+        var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 5, Rows = 2 };
+        foreach (int slot in Enumerable.Range(0,10))
+        {
+            int id = G.Stored(slot);
+            var b = ActionButton(id > 0 ? Icon(id,49) : Text(slot < G.Slots ? "+" : "×"), () =>
+            {
+                if (G.Transfer(slot,Board.Selected)) Finish();
+            },slot < G.Slots);
+            b.Padding = new(1);
+            b.Margin = new(2);
+            b.Height = 55;
+            b.IsEnabled = slot<G.Slots && (id>0 ? !G.Full : selected);
+            grid.Children.Add(b);
+        }
+        Body.Children.Add(grid);
+        if (G.Full) Body.Children.Add(Text("Для возврата освободите клетку на поле."));
+        if (G.Slots == 10) return;
+        Body.Children.Add(Text($"Открыть место за ◆ {G.Price}  ·  есть {G.Gems}"));
+        var buy = ActionButton($"+    ◆ {G.Price}", () =>
+        {
+            if (G.Unlock()) { Update(true); Storage(null,e); }
+        });
+        buy.IsEnabled = G.Gems >= G.Price;
+        if (G.Gems < G.Price) buy.Content = Text($"Место за ◆ {G.Price} · не хватает {G.Price - G.Gems}", "#FFE19B");
+        Body.Children.Add(buy);
+    }
+
+    private void Book(object? sender, RoutedEventArgs e)
+    {
+        Show("Коллекции");
+        Body.Children.Add(Text("Нажмите на предмет, чтобы узнать его название. Нижние пять предметов доступны со 2-го уровня источника."));
+        foreach (int f in Enumerable.Range(0,4).OrderByDescending(f => Selected>0 && Family(Selected)==f))
+        {
+            int rank = G.Rank(f);
+            Body.Children.Add(Text($"{Workshop.Name(SourceId(f))} · ур. {rank}/4", "#FFDD93"));
+            var label = Text(rank switch
+            {
+                1 => "Только основная коллекция · ур. 1",
+                2 => "Обе коллекции · ур. 1",
+                3 => "Обе коллекции · ур. 1 или 2",
+                _ => "Обе коллекции · ур. 1, 2 или 3"
+            });
+            var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 5 };
+            for (int j=0;j<15;j++)
+            {
+                int id = j < 10 ? SourceId(f)+j+1 : Secondary(f)+j-10;
+                var b = ActionButton(Icon(id,44), () => label.Text = $"{Workshop.Name(id)} · {Tier(id)}/{Limit(id)}",id==Selected);
+                b.Opacity = j>=10 && rank==1 ? .55 : 1;
+                b.Margin = new(1);
+                b.Padding = new(0);
+                grid.Children.Add(b);
+            }
+            Body.Children.Add(grid);
+            Body.Children.Add(label);
+        }
+    }
+
+    private void ParentRefill(object? sender, RoutedEventArgs e)
+    {
+        bool setup = !G.HasPassword;
+        Show(setup ? "Задайте родительский пароль" : "Родительский пароль");
+        Body.Children.Add(Text(setup ? "Только для родителей. Введите минимум 6 символов дважды. Запомните пароль." :
+            "Верный пароль добавит 100 энергии. Восстановление без пароля — 1 в минуту."));
+        var password = new TextBox { PasswordChar = '●', MaxLength = 128 };
+        var repeat = new TextBox { PasswordChar = '●', MaxLength = 128 };
+        Body.Children.Add(password);
+        if (setup) Body.Children.Add(repeat);
+        var error = Text("", "#FFADBD");
+        Body.Children.Add(error);
+        Confirm(() =>
+        {
+            string input = password.Text ?? "";
+            if (setup ? input == repeat.Text && G.SetPassword(input) : G.Refill(input))
+            {
+                Close();
+                Update(true);
+                if (setup && !saveError) ParentRefill(null,e);
+                return;
+            }
+            error.Text = setup ? "Проверьте длину и совпадение паролей." : "Неверный пароль";
+            password.Text = repeat.Text = "";
+        });
+    }
+}

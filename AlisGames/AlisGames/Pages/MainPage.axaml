@@ -1,0 +1,98 @@
+<local:BasePage x:TypeArguments="vm:MainPageViewModel"
+ xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:AlisGames" xmlns:vm="clr-namespace:AlisGames.ViewModels"
+ x:Class="AlisGames.MainPage" x:DataType="vm:MainPageViewModel">
+ <UserControl.Styles>
+  <Style Selector="Button.play">
+   <Setter Property="Background" Value="#FFCE65"/>
+   <Setter Property="Foreground" Value="#412551"/>
+   <Setter Property="CornerRadius" Value="26"/>
+   <Setter Property="HorizontalAlignment" Value="Stretch"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="FontSize" Value="20"/>
+   <Setter Property="FontWeight" Value="Bold"/>
+   <Setter Property="Padding" Value="16,12"/>
+  </Style>
+ </UserControl.Styles>
+ <Grid Background="#211940">
+  <Grid x:Name="Menu" RowDefinitions="Auto,Auto,*">
+   <Grid Margin="18,10,18,6">
+    <TextBlock Text="AlisGames" Foreground="#FFDB87" FontSize="23" FontWeight="Bold" VerticalAlignment="Center"/>
+    <Button HorizontalAlignment="Right" Content="Настройки" Background="#44366A" Foreground="White" CornerRadius="16" Command="{Binding GoToSettingsCommand}"/>
+   </Grid>
+   <Button Grid.Row="1" Click="Daily" x:Name="DailyButton" CornerRadius="19" Background="#44366A" HorizontalAlignment="Center" Padding="18,8">
+    <StackPanel Orientation="Horizontal" Spacing="16">
+     <TextBlock Text="Задания дня" Foreground="White" FontWeight="Bold"/>
+     <TextBlock x:Name="Wallet" Foreground="#FFC3F6" FontWeight="Bold"/>
+    </StackPanel>
+   </Button>
+   <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel VerticalAlignment="Center" Margin="10,16" Spacing="14">
+     <TextBlock Text="Выберите игру" HorizontalAlignment="Center" FontSize="26" FontWeight="Bold" Foreground="White"/>
+     <StackPanel x:Name="Cards" HorizontalAlignment="Center" Spacing="16">
+      <Viewbox x:Name="MagicTile" StretchDirection="DownOnly">
+       <Border Width="390" CornerRadius="32" BorderBrush="#A18AE8" BorderThickness="2" Padding="22">
+        <Border.Background>
+         <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Color="#7350BC" Offset="0"/><GradientStop Color="#38265E" Offset="1"/>
+         </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="14">
+         <local:MagicArt Width="340" Height="176"/>
+         <TextBlock Text="Волшебная мастерская" FontSize="26" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
+         <TextBlock Text="Соединяйте пары и открывайте чудеса" FontSize="16" Foreground="#EEE3FF" HorizontalAlignment="Center"/>
+         <Button x:Name="Play" Classes="play" Click="OpenGame" Content="Играть"/>
+        </StackPanel>
+       </Border>
+      </Viewbox>
+      <Viewbox x:Name="PairsTile" StretchDirection="DownOnly">
+       <Border Width="390" CornerRadius="32" BorderBrush="#68D6C3" BorderThickness="2" Padding="22">
+        <Border.Background>
+         <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Color="#237E86" Offset="0"/><GradientStop Color="#213357" Offset="1"/>
+         </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="14">
+         <StackPanel Orientation="Horizontal" Height="176" HorizontalAlignment="Center" Spacing="8">
+          <local:CardArt Item="5" Width="92" Height="116" RenderTransform="rotate(-10deg)"/>
+          <local:CardArt Width="92" Height="116"/>
+          <local:CardArt Item="5" Width="92" Height="116" RenderTransform="rotate(10deg)"/>
+         </StackPanel>
+         <TextBlock Text="Найди пару" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
+         <TextBlock Text="Запоминайте карты и находите пары" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
+         <Button x:Name="Pairs" Classes="play" Click="OpenPairs" Content="Играть"/>
+        </StackPanel>
+       </Border>
+      </Viewbox>
+      <Viewbox x:Name="FlasksTile" StretchDirection="DownOnly">
+       <Border Width="390" CornerRadius="32" BorderBrush="#89BCFF" BorderThickness="2" Padding="22">
+        <Border.Background>
+         <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Color="#455CA1" Offset="0"/><GradientStop Color="#292351" Offset="1"/>
+         </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="14">
+         <local:TubeArt Width="340" Height="176"/>
+         <TextBlock Text="Колбы" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
+         <TextBlock Text="Разлейте цвета по отдельным колбам" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
+         <Button x:Name="PlayFlasks" Classes="play" Click="OpenFlasks" Content="Играть"/>
+        </StackPanel>
+       </Border>
+      </Viewbox>
+     </StackPanel>
+    </StackPanel>
+   </ScrollViewer>
+  </Grid>
+  <Border x:Name="Overlay" IsVisible="False" Background="#CA160F2C" Padding="10">
+   <Border Background="#352957" BorderBrush="#9775DD" BorderThickness="2" CornerRadius="24" VerticalAlignment="Center" Padding="16" MaxWidth="450">
+    <Grid RowDefinitions="Auto,*" RowSpacing="12">
+     <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="Задания дня" FontSize="22" FontWeight="Bold" Foreground="#FFDB87" VerticalAlignment="Center"/>
+      <local:GameButton Grid.Column="1" Symbol="Закрыть" Click="CloseDaily"/>
+     </Grid>
+     <ScrollViewer Grid.Row="1"><StackPanel Spacing="10" x:Name="Goals"/></ScrollViewer>
+    </Grid>
+   </Border>
+  </Border>
+ </Grid>
+</local:BasePage>
