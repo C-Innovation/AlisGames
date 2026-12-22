@@ -88,7 +88,16 @@ try
             if (flasks.Won) break;
         }
         Check(flasks.Won && !flasks.CanUndo && flasks.Gems==balance+flasks.Reward);
+        int originalColors=Enumerable.Range(0,10).Count(i=>level>new[]{2,5,9,14,21,31,45,62,80,100}[i])+2;
+        int expected=level<=5 ? new[]{10,25,50,75,100}[level-1] :
+            25*(originalColors+level/10+(level>=16 && level%3!=0?2:0));
+        Check(flasks.Reward==expected && flasks.Best(level)==flasks.Moves);
         campaign.Save(file);
+        if(level==100)
+        {
+            var end=Workshop.Load(file,clock).Flasks;
+            Check(end.Completed==100 && end.ReplayLevel(100) && end.ResumeCampaign() && end.Won);
+        }
         if (level==16)
         {
             Check(campaign.Profile.Stars==4);
@@ -103,6 +112,23 @@ try
             replay.Restart().Save(file);
             var checkSave=Workshop.Load(file,clock).Flasks;
             Check(checkSave.Extra && checkSave.Unknown==total-shown && checkSave.Level==17);
+            var trial=Workshop.Load(file,clock);
+            var f=trial.Flasks;
+            int gems=f.Gems,stars=trial.Profile.Stars;
+            Check(f.Pour(0,extra) && !f.ReplayLevel(17) && f.ReplayLevel(1));
+            int record=f.Best(1);
+            Check(f.Pour(0,2));
+            trial.Save(file);
+            trial=Workshop.Load(file,clock);
+            f=trial.Flasks;
+            Check(f.IsReplay && f.CampaignLevel==17 && f.Moves==1);
+            Check(f.Pour(1,0) && f.Pour(1,2) && f.Won && f.Best(1)==Math.Min(3,record));
+            Check(f.Gems==gems && trial.Profile.Stars==stars);
+            Check(f.Next() && f.Level==17 && f.Extra && f.Moves==1 && f.Height(extra)==1);
+            Check(f.ReplayLevel(16));
+            string path16=FlaskSolutions.All[15];
+            for(int k=0;k<path16.Length && !f.Won;k+=2) Check(f.Pour(path16[k]-'A',path16[k+1]-'A'));
+            Check(f.Won && f.Gems==gems && trial.Profile.Stars==stars);
             campaign.Save(file);
         }
         clock.Seconds+=3600;
@@ -114,6 +140,15 @@ try
     Check(practice.Flasks.Gems==250 && !practice.Flasks.Pour(0,1) && practice.Flasks.Attempts==20);
     Check(practice.Flasks.Pour(0,2) && practice.Flasks.CanUndo && practice.Flasks.Attempts==19);
     practice.Save(file);
+    // Version 6 stored Level before the wallet and had no records or suspended board.
+    var currentSave=File.ReadAllBytes(file);
+    var previousSave=currentSave[..208].Concat(currentSave[624..628]).Concat(currentSave[208..224])
+        .Concat(currentSave[629..^1]).ToArray();
+    BitConverter.GetBytes(6).CopyTo(previousSave,0);
+    File.WriteAllBytes(file,previousSave);
+    var flaskMigration=Workshop.Load(file,clock);
+    Check(flaskMigration.Flasks.Moves==1 && flaskMigration.Flasks.Height(2)==2 && flaskMigration.Flasks.CanUndo);
+    flaskMigration.Save(file);
     var loaded=Workshop.Load(file,clock).Flasks;
     Check(loaded.Undo() && loaded.Gems==240 && loaded.Moves==0 && !loaded.Undo());
     for(int n=0;n<19;n++) Check(loaded.Restart() && loaded.Pour(0,2));
@@ -482,7 +517,7 @@ try
     void TapTube(int i)
     {
         var art=screen.FindControl<TubeArt>("Board")!;
-        var point=art.TranslatePoint(new Point(art.Bounds.Width*(i+.5)/3,art.Bounds.Height/2),shell)!.Value;
+        var point=art.TranslatePoint(new Point(art.Bounds.Width*(i+.5)/art.Game!.Count,art.Bounds.Height/2),shell)!.Value;
         shell.MouseDown(point,MouseButton.Left);
         shell.MouseUp(point,MouseButton.Left);
         Pump(50);
@@ -523,11 +558,35 @@ try
     TapTube(0); TapTube(2);
     Pump(1470);
     TapTube(1); TapTube(0);
-    Pump(1470);
+    Pump(530);
+    Snapshot("burst");
+    Pump(610);
     TapTube(1); TapTube(2);
     Pump(1380);
     Snapshot("cleared");
     Check(Workshop.Load(flaskFile,clock).Flasks.Won);
+    var dual=new Workshop(rng,clock);
+    Check(dual.Flasks.BuyExtra());
+    dual.Save(flaskFile);
+    screen=new FlasksPage(flaskFile);
+    shell.Content=screen;
+    Pump(300);
+    var dualBoard=screen.FindControl<TubeArt>("Board")!;
+    played.Clear();
+    GameAudio.Play=played.Add;
+    TapTube(0); TapTube(2);
+    TapTube(1); TapTube(0); TapTube(2);
+    Check(dualBoard.Selected==1 && dualBoard.IsBusy(0) && dualBoard.IsBusy(2));
+    TapTube(3);
+    Check(Enumerable.Range(0,4).All(dualBoard.IsBusy));
+    Snapshot("dual");
+    Pump(1050);
+    Check(!dualBoard.IsPouring && played.Count(x=>x.StartsWith("pour"))==2);
+    var saved=Workshop.Load(flaskFile,clock).Flasks;
+    Check(saved.Moves==2 && saved.Height(3)==1 && saved.Attempts==19);
+    Check(saved.BuyExtra() && saved.ExtraCount==2 && saved.Gems==50 && !saved.BuyExtra());
+    Check(saved.Restart() && saved.Count==5 && saved.Capacity(3)==1 && saved.Capacity(4)==1);
+    GameAudio.Play=null;
     for (int level=1;level<97;level++)
     {
         string steps=FlaskSolutions.All[level-1];
@@ -540,6 +599,16 @@ try
     screen=new FlasksPage(flaskFile);
     shell.Content=screen;
     Snapshot("mystery");
+    ClickButton("Levels");
+    Snapshot("levels");
+    ClickButton("Level96");
+    Pump(300);
+    Check(Workshop.Load(flaskFile,clock).Flasks.IsReplay);
+    ClickButton("Levels");
+    Pump(250);
+    ClickButton("↩");
+    Pump(250);
+    Check(Workshop.Load(flaskFile,clock).Flasks.Level==97);
     ClickButton("Numbers");
     Snapshot("numbered");
     ClickButton("Numbers");
@@ -550,9 +619,13 @@ try
     ClickButton("Extra");
     Pump(150);
     ClickButton("Accept");
+    Pump(160);
+    ClickButton("Extra");
+    Pump(150);
+    ClickButton("Accept");
     Snapshot("helpers");
     var original=Workshop.Load(flaskFile,clock);
-    Check(original.Flasks.Extra);
+    Check(original.Flasks.ExtraCount==2);
     ClickButton("NewGameButton");
     Snapshot("reset-flasks");
     ClickButton("Закрыть");

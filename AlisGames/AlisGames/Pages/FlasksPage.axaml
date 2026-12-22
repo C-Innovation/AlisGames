@@ -34,12 +34,14 @@
    </Viewbox>
    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" MaxWidth="650">
     <Button x:Name="Numbers" Click="ToggleLabels" Width="48" AutomationProperties.Name="Номера цветов"><TextBlock Text="123" FontWeight="Bold"/></Button>
-    <Viewbox Grid.Column="1" StretchDirection="DownOnly">
+    <Button Grid.Column="1" x:Name="Levels" Click="ChooseLevel" Background="#35406D" Margin="5,0" Padding="5,3" HorizontalAlignment="Stretch" ToolTip.Tip="Выбор уровня и рекорды" AutomationProperties.Name="Выбор уровня">
+    <Viewbox StretchDirection="DownOnly">
      <StackPanel>
       <TextBlock x:Name="Title" FontSize="23" FontWeight="Bold" Foreground="#FFDD94" HorizontalAlignment="Center"/>
       <TextBlock x:Name="Stats" Foreground="#B7CDD9" HorizontalAlignment="Center"/>
      </StackPanel>
     </Viewbox>
+    </Button>
     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
      <local:GameButton Symbol="Начать заново" Click="Replay" ToolTip.Tip="Переиграть уровень"/>
      <Button x:Name="NewGameButton" Click="NewGame" Background="#8E4066" Height="44" Padding="10,4"
@@ -75,13 +77,15 @@
   </Grid>
   <Border x:Name="Shade" Background="#C513102A" Padding="14" IsVisible="False">
    <Border VerticalAlignment="Center" Background="#352B59" BorderBrush="#967DD4" BorderThickness="2" CornerRadius="22" Padding="16" MaxWidth="410">
-    <ScrollViewer>
+    <ScrollViewer x:Name="DialogScroll">
      <StackPanel Spacing="16">
       <Grid ColumnDefinitions="*,Auto">
        <TextBlock x:Name="Heading" TextWrapping="Wrap" FontWeight="Bold" FontSize="21" Foreground="#FFDB89"/>
        <local:GameButton x:Name="Cancel" Grid.Column="1" Symbol="Закрыть" Click="Close"/>
       </Grid>
       <TextBlock x:Name="Description" TextWrapping="Wrap" FontSize="16"/>
+      <Button x:Name="VictoryLevels" Click="ChooseLevel" Content="▦   Выбрать уровень" HorizontalAlignment="Stretch" IsVisible="False"/>
+      <StackPanel x:Name="LevelList" Spacing="6" IsVisible="False"/>
       <Button x:Name="NewAfterWin" Click="NewGame" IsVisible="False" Background="#8E4066" Content="Новая игра с 1-го уровня" HorizontalAlignment="Stretch"/>
       <Button x:Name="Accept" Background="#126C6E" HorizontalAlignment="Stretch" FontWeight="Bold" Click="Confirm"/>
      </StackPanel>

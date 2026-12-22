@@ -20,18 +20,30 @@ public sealed class Flasks
     public int Gems { get; private set; } = 250;
     public int Attempts { get; private set; } = MaxAttempts;
     public int Moves { get; private set; }
-    public bool Extra { get; private set; }
+    // Old saves stored a Boolean here, encoded as a single byte (0 or 1).
+    public byte ExtraCount { get; private set; }
+    public bool Extra => ExtraCount>0;
     public bool Won { get; private set; }
     public bool Sound { get; set; } = true;
-    public bool Hidden => Level>=16 && Level%3!=0;
+    private readonly int[] best=new int[LastLevel];
+    private bool legacy;
+    private Flasks? campaign;
+    public bool IsReplay => campaign!=null;
+    public int CampaignLevel => campaign?.Level??Level;
+    public int Completed => campaign?.Completed??(Won?Level:Level-1);
+    public int Best(int level) => best[level-1];
+    private bool OldHidden => Level>=16 && Level%3!=0;
+    public bool Hidden => legacy ? OldHidden : (Level>=10 && Level%3!=0) || Level>=55;
+    // Rewards are tied to the original difficulty curve, even on the new layouts.
+    private int RewardColors => (LegacyFlaskLayouts.All[Level-1].Length+1)/5;
     public int Count => tubes.Count;
     public int ColorCount => colors.Length/4;
     public int Reward => Level switch
     {
         1=>10, 2=>25, 3=>50, 4=>75, 5=>100,
-        _=> 25*(ColorCount + Level/10 + (Hidden ? 2 : 0))
+        _=> 25*(RewardColors + Level/10 + (OldHidden ? 2 : 0))
     };
-    public int Capacity(int i) => Extra && i==Count-1 ? 1 : 4;
+    public int Capacity(int i) => i>=Count-ExtraCount ? 1 : 4;
     public int Height(int i) => tubes[i].Count;
     public int Color(int i,int layer) => colors[tubes[i][layer]]-'A';
     private static ulong Bit(byte token) => 1UL<<token;
@@ -53,10 +65,10 @@ public sealed class Flasks
 
     private void ResetLayout()
     {
-        colors=FlaskLayouts.All[Level-1].Replace(" ","");
+        colors=(legacy?LegacyFlaskLayouts.All:FlaskLayouts.All)[Level-1].Replace(" ","");
         tubes.Clear();
         visible=0;
-        int count=ColorCount+(ColorCount==2 ? 1 : 2)+(Extra ? 1 : 0);
+        int count=ColorCount+(ColorCount==2 ? 1 : 2)+ExtraCount;
         for (int i=0;i<count;i++)
         {
             tubes.Add(new List<byte>(4));
@@ -97,11 +109,15 @@ public sealed class Flasks
 
     public void NewGame()
     {
+        campaign=null;
+        Array.Clear(best);
+        legacy=false;
         Level=1;
         Gems=250;
         Attempts=MaxAttempts;
         stamp=Now;
-        Extra=Won=false;
+        ExtraCount=0;
+        Won=false;
         purchased=0;
         ResetLayout();
     }
@@ -116,19 +132,61 @@ public sealed class Flasks
 
     public bool Next()
     {
-        if (!Won || Level==LastLevel) return false;
-        Level++;
-        Extra=Won=false;
+        if(!Won) return false;
+        if(IsReplay) return ResumeCampaign();
+        if(Level==LastLevel) return false;
+        StartLevel(Level+1);
+        return true;
+    }
+
+    public bool ReplayLevel(int level)
+    {
+        if(level<1 || level>Completed) return false;
+        if(campaign==null)
+        {
+            campaign=new Flasks(profile,clock);
+            campaign.CopyBoard(this);
+        }
+        StartLevel(level);
+        return true;
+    }
+
+    public bool ResumeCampaign()
+    {
+        if(campaign==null) return false;
+        CopyBoard(campaign);
+        campaign=null;
+        return true;
+    }
+
+    // Only the puzzle is suspended. Attempts, currency and audio remain shared.
+    private void CopyBoard(Flasks source)
+    {
+        using var data=new MemoryStream();
+        using var writer=new BinaryWriter(data);
+        source.WriteBoard(writer);
+        data.Position=0;
+        using var reader=new BinaryReader(data);
+        bool sound=Sound;
+        ReadBoard(reader);
+        Sound=sound;
+    }
+
+    private void StartLevel(int level)
+    {
+        Level=level;
+        legacy=false;
+        ExtraCount=0;
+        Won=false;
         purchased=0;
         ResetLayout();
-        return true;
     }
 
     public bool BuyExtra()
     {
-        if (Extra || Gems<ExtraCost || Won) return false;
+        if (ExtraCount==byte.MaxValue || Gems<ExtraCost || Won) return false;
         Gems-=ExtraCost;
-        Extra=true;
+        ExtraCount++;
         tubes.Add(new List<byte>(1));
         return true;
     }
@@ -189,8 +247,12 @@ public sealed class Flasks
         if (Enumerable.Range(0,Count).All(i=>Height(i)==0 || Finished(i)))
         {
             Won=true;
-            Gems+=Reward;
-            if (Hidden) profile.Advance(DailyGoal.Victory);
+            if(Best(Level)==0 || Moves<Best(Level)) best[Level-1]=Moves;
+            if(!IsReplay)
+            {
+                Gems+=Reward;
+                if (Hidden) profile.Advance(DailyGoal.Victory);
+            }
         }
         return true;
     }
@@ -208,8 +270,17 @@ public sealed class Flasks
 
     internal void Write(BinaryWriter w)
     {
-        w.Write(Level); w.Write(Gems); w.Write(Attempts); w.Write(stamp);
-        w.Write(Extra); w.Write(Won); w.Write(Sound); w.Write(started);
+        w.Write(Gems); w.Write(Attempts); w.Write(stamp);
+        foreach(int score in best) w.Write(score);
+        WriteBoard(w);
+        w.Write(IsReplay);
+        campaign?.WriteBoard(w);
+    }
+
+    private void WriteBoard(BinaryWriter w)
+    {
+        w.Write(Level); w.Write(legacy);
+        w.Write(ExtraCount); w.Write(Won); w.Write(Sound); w.Write(started);
         w.Write(Moves); w.Write(visible); w.Write(purchased);
         foreach (var tube in tubes)
         {
@@ -223,12 +294,42 @@ public sealed class Flasks
         }
     }
 
-    internal void Read(BinaryReader r)
+    internal void Read(BinaryReader r,int version)
     {
-        Level=r.ReadInt32(); Gems=r.ReadInt32(); Attempts=r.ReadInt32(); stamp=r.ReadInt64();
-        if (Level is <1 or >LastLevel || Gems<0 || Attempts is <0 or >MaxAttempts || stamp<0)
-            throw new InvalidDataException();
-        Extra=r.ReadBoolean(); Won=r.ReadBoolean(); Sound=r.ReadBoolean();
+        if(version==6) Level=r.ReadInt32();
+        Gems=r.ReadInt32(); Attempts=r.ReadInt32(); stamp=r.ReadInt64();
+        if(Gems<0 || Attempts is <0 or >MaxAttempts || stamp<0) throw new InvalidDataException();
+        if(version==6)
+        {
+            ReadBoard(r,true);
+            if(Won) best[Level-1]=Moves;
+            else if(!Active && !Extra && purchased==0) StartLevel(Level);
+        }
+        else
+        {
+            for(int i=0;i<LastLevel;i++)
+            {
+                best[i]=r.ReadInt32();
+                if(best[i]<0) throw new InvalidDataException();
+            }
+            ReadBoard(r);
+            if(r.ReadBoolean())
+            {
+                campaign=new Flasks(profile,clock);
+                campaign.ReadBoard(r);
+                if(Level>Completed) throw new InvalidDataException();
+            }
+        }
+        Recover();
+    }
+
+    private void ReadBoard(BinaryReader r,bool old=false)
+    {
+        if(!old) Level=r.ReadInt32();
+        if(Level is <1 or >LastLevel) throw new InvalidDataException();
+        legacy=old || r.ReadBoolean();
+        undo=null;
+        ExtraCount=r.ReadByte(); Won=r.ReadBoolean(); Sound=r.ReadBoolean();
         ResetLayout();
         started=r.ReadBoolean();
         Moves=r.ReadInt32(); visible=r.ReadUInt64(); purchased=r.ReadUInt64();
@@ -256,6 +357,5 @@ public sealed class Flasks
                 Height(a)+n>Capacity(a) || Height(b)==Capacity(b)) throw new InvalidDataException();
             undo=(a,b,n,r.ReadUInt64());
         }
-        Recover();
     }
 }

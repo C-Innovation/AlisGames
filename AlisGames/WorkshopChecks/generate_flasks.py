@@ -31,15 +31,17 @@ def solve(initial):
 layouts=[]
 solutions=[]
 for level in range(1,101):
-    n=next(i+2 for i,limit in enumerate([2,5,9,14,21,31,45,62,80,100]) if level<=limit)
-    hidden=level>=16 and level%3!=0
+    n=next(i+2 for i,limit in enumerate([2,3,5,8,12,18,26,37,54,100]) if level<=limit)
+    hidden=level>=10 and level%3!=0 or level>=55
     while True:
         deck=list(alphabet[:n]*4)
         rng.shuffle(deck)
         tubes=[''.join(deck[i:i+4]) for i in range(0,len(deck),4)]
         if level==1: tubes=['AABB','BBAA']
         if any(len(set(t))<2 for t in tubes): continue
-        if hidden and any(a==b for t in tubes for a,b in zip(t,t[1:])): continue
+        if level>=5 and any(a==b for t in tubes for a,b in zip(t,t[1:])): continue
+        if level>=35 and any(len(set(t))<3 for t in tubes): continue
+        if level>=70 and sum(len(set(t))==4 for t in tubes)<8: continue
         layout=' '.join(tubes)
         if layout in layouts: continue
         moves=solve(tubes+['']*(1 if n==2 else 2))

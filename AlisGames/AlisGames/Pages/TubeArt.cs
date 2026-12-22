@@ -31,22 +31,48 @@ public sealed class TubeArt : Control
     public int Selected { get; set; }=-1;
     public event Action<int>? Pick;
     public event Action? PourCompleted;
-    public bool IsPouring => from>=0;
-    private const double Travel=360, Fall=105, Return=330;
-    private double FlowTime => 310+amount*115;
-    private double Duration => Travel+FlowTime+Fall+Return;
-    private double Elapsed => Environment.TickCount64-began;
-    private int pressed=-1,from=-1,to=-1,color,amount;
-    private long began;
+    public event Action<int>? FlowStarted;
+    public event Action? GlassFilled;
+    private const double Travel=360, Fall=105, Return=330, SparkTime=710;
+    private sealed class Motion(int source,int target,int color,int amount,bool complete)
+    {
+        public readonly int From=source, To=target, Color=color, Amount=amount;
+        public readonly long Start=Environment.TickCount64;
+        public readonly double FlowTime=310+amount*115;
+        public readonly bool Complete=complete;
+        public double Landing => Travel+FlowTime+Fall;
+        public double Received(long now) => Smooth((now-Start-Travel-Fall)/FlowTime);
+        public bool Sounded, Celebrated;
+    }
+    private readonly System.Collections.Generic.List<Motion> motions=[];
+    public bool IsPouring => motions.Count!=0;
+    public bool IsBusy(int i) => motions.Any(m=>m.From==i || m.To==i);
+    private int pressed=-1;
     private readonly DispatcherTimer timer=new(){ Interval=TimeSpan.FromMilliseconds(16) };
 
     public TubeArt()
     {
         timer.Tick+=(_,_)=>{
-            if (Elapsed>=Duration)
+            long now=Environment.TickCount64;
+            for(int i=motions.Count-1;i>=0;i--)
+            {
+                var m=motions[i];
+                long elapsed=now-m.Start;
+                if(!m.Sounded && elapsed>=Travel)
+                {
+                    m.Sounded=true;
+                    if(elapsed<Travel+m.FlowTime) FlowStarted?.Invoke(m.Amount);
+                }
+                if(m.Complete && !m.Celebrated && elapsed>=m.Landing)
+                {
+                    m.Celebrated=true;
+                    GlassFilled?.Invoke();
+                }
+                if(elapsed>=m.Landing+(m.Complete?SparkTime:Return)) motions.RemoveAt(i);
+            }
+            if(!IsPouring)
             {
                 timer.Stop();
-                from=to=-1;
                 PourCompleted?.Invoke();
             }
             InvalidateVisual();
@@ -55,15 +81,15 @@ public sealed class TubeArt : Control
     }
     public void Animate(int source,int target,int id,int units)
     {
-        from=source; to=target; color=id; amount=units;
-        began=Environment.TickCount64;
+        motions.Add(new Motion(source,target,id,units,Game!.Finished(target)));
         timer.Start();
         InvalidateVisual();
     }
     public void Clear()
     {
         timer.Stop();
-        from=to=Selected=pressed=-1;
+        motions.Clear();
+        Selected=pressed=-1;
         InvalidateVisual();
     }
 
@@ -89,12 +115,12 @@ public sealed class TubeArt : Control
     }
     private int Hit(Point p)
     {
-        if(Game==null || timer.IsEnabled) return -1;
+        if(Game==null) return -1;
         var (cols,s)=Layout();
         for(int i=0;i<Game.Count;i++)
         {
             var pos=Center(i,cols,s);
-            if(Math.Abs(p.X-pos.X)<42*s && Math.Abs(p.Y-pos.Y)<111*s) return i;
+            if(Math.Abs(p.X-pos.X)<42*s && Math.Abs(p.Y-pos.Y)<111*s) return IsBusy(i)?-1:i;
         }
         return -1;
     }
@@ -125,20 +151,49 @@ public sealed class TubeArt : Control
         c.DrawRectangle(Brushes.Transparent,null,new Rect(Bounds.Size));
         var (cols,s)=Layout();
         if(s<=0) return;
-        double time=Elapsed;
-        double received=Smooth((time-Travel-Fall)/FlowTime);
+        long now=Environment.TickCount64;
         for(int i=0;i<Game.Count;i++)
         {
-            if (i==from) continue;
+            if (motions.Any(m=>m.From==i && now-m.Start<m.Landing+Return)) continue;
+            var incoming=motions.Find(m=>m.To==i);
+            double received=incoming?.Received(now)??1;
             var center=Center(i,cols,s);
             bool small=Game.Capacity(i)==1;
             double top=center.Y+s*((small?34:-86)-(Selected==i?15:0));
             using var pos=c.PushTransform(Matrix.CreateTranslation(center.X,top));
             using var scale=c.PushTransform(Matrix.CreateScale(s,s));
-            DrawGlass(c,i,Game.Height(i),Selected==i,Game.Finished(i) && (i!=to || received>=1),null,
-                i==to ? -amount*(1-received) : 0);
+            DrawGlass(c,i,Game.Height(i),Selected==i,Game.Finished(i) && received>=1,null,
+                -(incoming?.Amount??0)*(1-received));
         }
-        if (IsPouring) DrawPour(c,time,received,cols,s);
+        foreach(var m in motions)
+            if(now-m.Start<m.Landing+Return) DrawPour(c,m,now-m.Start,m.Received(now),cols,s);
+        foreach(var m in motions)
+        {
+            double t=(now-m.Start-m.Landing)/SparkTime;
+            if(!m.Complete || t<0 || t>=1) continue;
+            var center=Center(m.To,cols,s);
+            using var pos=c.PushTransform(Matrix.CreateTranslation(center.X,center.Y));
+            using var scale=c.PushTransform(Matrix.CreateScale(s,s));
+            Celebrate(c,t);
+        }
+    }
+
+    private static readonly Geometry Star=Geometry.Parse("M0 -10 L2 -2 8 0 2 2 0 10 -2 2 -8 0 -2 -2 Z");
+    private static void Celebrate(DrawingContext c,double t)
+    {
+        double spread=1-(1-t)*(1-t);
+        using var fade=c.PushOpacity(1-t*t);
+        using(var glow=c.PushOpacity(.42*(1-t)))
+            c.DrawRectangle(Green,new Pen(Brushes.White,3),new Rect(-31-8*t,-90-10*t,62+16*t,180+20*t),30,30);
+        for(int k=0;k<14;k++)
+        {
+            double a=k*Math.PI/7;
+            double radius=(k%3==0?1.15:1)*spread;
+            double size=(.55+.55*Math.Sin(t*Math.PI))*(k%2==0?1:.65);
+            using var transform=c.PushTransform(Matrix.CreateScale(size,size)*Matrix.CreateRotation(t*2+k)*
+                Matrix.CreateTranslation((22+24*radius)*Math.Cos(a),(49+55*radius)*Math.Sin(a)-20*t));
+            c.DrawGeometry(k%2==0?Gold:Brushes.White,null,Star);
+        }
     }
 
     private static double Smooth(double t)
@@ -148,9 +203,11 @@ public sealed class TubeArt : Control
     }
 
     // Work in tube-local units, using the lower edge of the mouth as the pivot.
-    private void DrawPour(DrawingContext c,double time,double received,int cols,double s)
+    private void DrawPour(DrawingContext c,Motion motion,double time,double received,int cols,double s)
     {
         var game=Game!;
+        int from=motion.From,to=motion.To,color=motion.Color,amount=motion.Amount;
+        double flowTime=motion.FlowTime;
         var a=Center(from,cols,s);
         var b=Center(to,cols,s);
         bool small=game.Capacity(from)==1;
@@ -160,11 +217,11 @@ public sealed class TubeArt : Control
         double space=sign>0 ? b.X : Bounds.Width-b.X;
         double reach=small?83:184;
         double movingScale=Math.Min(s,(space-5)/reach);
-        double end=Travel+FlowTime;
+        double end=Travel+flowTime;
         double returned=Smooth((time-end-Fall)/Return);
         double travel=Smooth((time-70)/(Travel-70))*(1-returned);
         double lift=Smooth(time/100)*(1-Smooth((time-end-Fall-Return+90)/90));
-        double drained=Smooth((time-Travel)/FlowTime);
+        double drained=Smooth((time-Travel)/flowTime);
         double extra=amount*(1-drained);
         double fill=game.Height(from)+extra;
         double angle=sign*SpillAngle(fill,small)*Smooth((time-140)/(Travel-140))*
@@ -202,7 +259,7 @@ public sealed class TubeArt : Control
         using var origin=c.PushTransform(Matrix.CreateTranslation(x,y));
         using var scale=c.PushTransform(Matrix.CreateScale(zoom,zoom));
         using var tilt=c.PushTransform(Matrix.CreateRotation(angle));
-        DrawGlass(c,from,game.Height(from),false,false,null,extra,angle);
+        DrawGlass(c,from,game.Height(from),false,false,null,extra,angle,color);
     }
 
     // Integrate vertical strips of the round-bottom glass. Each boundary encloses
@@ -250,13 +307,13 @@ public sealed class TubeArt : Control
         return (low+high)*.5;
     }
 
-    private void DrawGlass(DrawingContext c,int i,int height,bool selected,bool complete,int[]? sample,double delta,double angle=0)
+    private void DrawGlass(DrawingContext c,int i,int height,bool selected,bool complete,int[]? sample,double delta,double angle=0,int color=-1)
     {
         bool small=sample==null && Game!.Capacity(i)==1;
         var shape=small?Mini:Body;
         double bottom=small?50:170;
         var edge=selected?Gold:complete?Green:Ice;
-        if (i!=from || sample!=null) c.DrawEllipse(Shadow,null,new Point(0,bottom+6),34,6);
+        if (color<0) c.DrawEllipse(Shadow,null,new Point(0,bottom+6),34,6);
         c.DrawGeometry(Glass,null,shape);
         using(c.PushGeometryClip(shape))
         {

@@ -15,7 +15,7 @@ public partial class FlasksPage : BasePage
     private readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromSeconds(1)};
     private TopLevel? host;
     private bool failed, resetting;
-    private int bonus, lastTarget;
+    private int bonus;
     private Action? accept;
     public FlasksPage() : this(MagicPage.SavePath) { }
     public FlasksPage(string file)
@@ -30,15 +30,16 @@ public partial class FlasksPage : BasePage
         }
         Board.Game=G;
         Board.Pick+=Pick;
+        Board.FlowStarted+=units=>Sound($"pour{units}");
+        Board.GlassFilled+=()=>Sound("merge");
         Board.PourCompleted+=()=>
         {
-            Surface.IsHitTestVisible=true;
             Update();
-            Sound(G.Won ? "order" : G.Finished(lastTarget) ? "merge" : "spawn");
             if (G.Won)
             {
+                Sound("order");
                 Victory(bonus);
-                Confetti.ShowReward($"+{G.Reward} ◆");
+                Confetti.ShowReward(G.IsReplay ? $"Ходы  {G.Moves}" : $"+{G.Reward} ◆");
             }
         };
         timer.Tick+=(_,_)=>{
@@ -48,7 +49,6 @@ public partial class FlasksPage : BasePage
         AttachedToVisualTree+=(_,_)=>{
             host=TopLevel.GetTopLevel(this);
             if (host!=null) host.BackRequested+=Back;
-            Surface.IsHitTestVisible=true;
             G.Recover();
             Update();
             timer.Start();
@@ -79,6 +79,9 @@ public partial class FlasksPage : BasePage
     private void Ask(string title,string info,string button,Action action,bool enabled=true,bool cancel=true)
     {
         if (Board.IsPouring) return;
+        DialogScroll.Offset=default;
+        LevelList.IsVisible=VictoryLevels.IsVisible=false;
+        Accept.IsVisible=true;
         NewAfterWin.IsVisible=false;
         Heading.Text=title;
         Description.Text=info;
@@ -115,19 +118,20 @@ public partial class FlasksPage : BasePage
     {
         Lives.Content=$"♥ {G.Attempts}/20  +";
         int seconds=G.NextAttempt;
-        Stats.Text=$"Ходы {G.Moves}   ·   +{G.Reward} ◆"+(G.Attempts<20 ? $"   ·   ♥ {seconds/60:00}:{seconds%60:00}" : "");
+        string result=G.IsReplay ? $"Рекорд  {(G.Best(G.Level)>0 ? G.Best(G.Level).ToString() : "—")}" : $"+{G.Reward} ◆";
+        Stats.Text=$"Ходы {G.Moves}   ·   {result}"+(G.Attempts<20 ? $"   ·   ♥ {seconds/60:00}:{seconds%60:00}" : "");
     }
     private void Update()
     {
         UpdateAttempts();
-        Title.Text=$"Колбы  ·  {G.Level} / 100";
+        Title.Text=$"{(G.IsReplay?"Повтор":"Колбы")}  {G.Level} / 100 ▾";
         Balance.Text=$"◆ {G.Gems}";
         Stars.Content=$"◈ {save.Profile.Stars}";
         Audio.Symbol=G.Sound ? "Выключить звук" : "Включить звук";
         Numbers.Opacity=Board.Labels ? 1 : .75;
         Reveal.IsEnabled=G.Unknown>0;
-        Extra.IsEnabled=!G.Extra;
-        ExtraPrice.Text=G.Extra ? "✓" : "+   ◆ 100";
+        Extra.IsEnabled=G.ExtraCount<byte.MaxValue;
+        ExtraPrice.Text=$"+1  ◆ {Flasks.ExtraCost}";
         Undo.IsEnabled=G.CanUndo;
         Hint.Text=failed ? "Сохранение недоступно. Изменения не записываются." :
             G.Won ? "Уровень пройден!" :
@@ -141,7 +145,7 @@ public partial class FlasksPage : BasePage
     }
     private void Pick(int index)
     {
-        if (G.Won || Shade.IsVisible || Board.IsPouring) return;
+        if (G.Won || Shade.IsVisible || Board.IsBusy(index)) return;
         if (!G.Active) G.Recover();
         if (!G.Active && G.Attempts==0) { BuyLife(null,null); return; }
         int from=Board.Selected;
@@ -163,14 +167,68 @@ public partial class FlasksPage : BasePage
         int stars=save.Profile.Stars;
         if(!G.Pour(from,index)) return;
         Board.Selected=-1;
-        lastTarget=index;
         bonus=save.Profile.Stars-stars;
-        Surface.IsHitTestVisible=false;
         Board.Animate(from,index,id,amount);
         Commit();
     }
+    private void SwitchBoard()
+    {
+        resetting=false;
+        Close(null,new RoutedEventArgs());
+        Board.Clear();
+        bonus=0;
+        Commit();
+        if(G.Won) Victory();
+    }
+
+    private void ChooseLevel(object? sender,RoutedEventArgs e)
+    {
+        if(Board.IsPouring) return;
+        resetting=G.Won;
+        Ask("Выбор уровня",G.Completed==0 ? "Пройдите первый уровень, чтобы открыть повторы." :
+            "Лучший результат — меньше ходов. Повтор стоит одну попытку, без награды. Основная партия сохранится.",
+            G.IsReplay ? $"Вернуться к уровню {G.CampaignLevel}" : "Продолжить",()=>
+            {
+                if(G.ResumeCampaign()) SwitchBoard();
+                else if(G.Won) Victory(bonus);
+            });
+        LevelList.Children.Clear();
+        LevelList.IsVisible=true;
+        if(G.IsReplay)
+        {
+            var resume=new Button { Content=$"↩   Основная игра · {G.CampaignLevel}", HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Stretch };
+            resume.Click+=(_,_)=>{ if(G.ResumeCampaign()) SwitchBoard(); };
+            LevelList.Children.Add(resume);
+        }
+        for(int n=G.Completed;n>=1;n--)
+        {
+            int level=n;
+            string score=G.Best(level)>0 ? $"{G.Best(level)}" : "—";
+            var row=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto") };
+            row.Children.Add(new TextBlock { Text=$"Уровень {level}", FontWeight=Avalonia.Media.FontWeight.Bold });
+            var record=new TextBlock { Text=$"Ходы  {score}   ›", Foreground=Avalonia.Media.Brush.Parse("#9DF5ED") };
+            Grid.SetColumn(record,1);
+            row.Children.Add(record);
+            var button=new Button { Name=$"Level{level}", Content=row, Height=44,
+                HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Stretch,
+                HorizontalContentAlignment=Avalonia.Layout.HorizontalAlignment.Stretch };
+            button.Click+=(_,_)=>{
+                if(G.IsReplay && !G.Won && level==G.Level) { Close(sender,e); return; }
+                if(G.ReplayLevel(level)) SwitchBoard();
+            };
+            LevelList.Children.Add(button);
+        }
+    }
+
     private void Victory(int special=0)
     {
+        if(G.IsReplay)
+        {
+            Ask($"Уровень {G.Level} пройден!",$"Ходы  {G.Moves}    ·    Рекорд  {G.Best(G.Level)}\nПовтор без награды.",
+                $"Вернуться к уровню {G.CampaignLevel}",()=>{ if(G.ResumeCampaign()) SwitchBoard(); },cancel:false);
+            VictoryLevels.IsVisible=true;
+            return;
+        }
         bool last=G.Level==Flasks.LastLevel;
         Ask(last ? "Пройдены все 100 уровней!" : $"Уровень {G.Level} пройден!",
             $"Ходы  {G.Moves}    ·    Награда  ◆ {G.Reward}\nБаланс  ◆ {G.Gems}"+(special>0 ? $"\nЗадание дня  +{special} ◈" : ""),
@@ -179,6 +237,7 @@ public partial class FlasksPage : BasePage
                 if(last) IoC.Application.GoToPage(ApplicationPage.Main);
                 else if(G.Next()) { Board.Clear(); Commit(); }
             },cancel:false);
+        VictoryLevels.IsVisible=true;
         NewAfterWin.IsVisible=last;
     }
 
@@ -198,7 +257,7 @@ public partial class FlasksPage : BasePage
         if (Board.IsPouring) return;
         resetting=true;
         Ask("Начать «Колбы» с уровня 1?",
-            "Текущий прогресс и подсказки будут потеряны. Вы получите 250 обычных алмазов и 20 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
+            "Рекорды «Колб», текущий прогресс и подсказки будут потеряны. Вы получите 250 обычных алмазов и 20 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
             "Сбросить и начать игру",()=>
             {
                 Board.Clear();

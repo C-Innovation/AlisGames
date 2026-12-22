@@ -17,6 +17,20 @@ internal sealed class Program
     [System.Runtime.InteropServices.DllImport("winmm.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern bool PlaySound(string file, IntPtr module, int flags);
 
+    [System.Runtime.InteropServices.DllImport("winmm.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int mciSendString(string command, IntPtr result, int length, IntPtr window);
+
+    private static int voice;
+    private static bool PlayPour(string path)
+    {
+        // Independent wave devices keep simultaneous streams and reward sounds separate.
+        string alias = "flask" + (voice++ % 8);
+        static int Send(string command) => mciSendString(command, IntPtr.Zero, 0, IntPtr.Zero);
+        Send($"close {alias}");
+        return Send($"open \"{path}\" type waveaudio alias {alias}") == 0 &&
+               Send($"play {alias} from 0") == 0;
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -28,6 +42,7 @@ internal sealed class Program
                 try
                 {
                     if (!paths.TryGetValue(name, out var path)) paths[name] = path = GameAudio.FileFor(name);
+                    if (name.StartsWith("pour", StringComparison.Ordinal) && PlayPour(path)) return;
                     PlaySound(path, IntPtr.Zero, 0x20003);
                 }
                 catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }

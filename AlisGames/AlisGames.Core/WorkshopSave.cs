@@ -32,7 +32,7 @@ public sealed partial class Workshop
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         using (var w = new BinaryWriter(File.Create(path + ".tmp")))
         {
-            w.Write(6);
+            w.Write(7);
             w.Write(cells);
             w.Write(storage);
             w.Write(orders);
@@ -84,7 +84,8 @@ public sealed partial class Workshop
                   version == 3 && stream.Length is 152 or 200 ||
                   version == 4 && stream.Length is 158 or 206 ||
                   version == 5 && (stream.Length - GameProfile.Size) is 158 or 206 ||
-                  version == 6 && stream.Length is >= 250 and <= 512)) throw new InvalidDataException();
+                  version == 6 && stream.Length is >= 250 and <= 768 ||
+                  version == 7 && stream.Length is >= 650 and <= 2048)) throw new InvalidDataException();
             stream.ReadExactly(g.cells);
             stream.ReadExactly(g.storage);
             stream.ReadExactly(g.orders);
@@ -127,7 +128,7 @@ public sealed partial class Workshop
                 for (int i=0; i<3; i++) g.energyMask[i]=(byte)((g.orders[2*i]+g.orders[2*i+1])%4);
             }
             if (version >= 5) g.Profile.Read(r);
-            if (version >= 6) g.Flasks.Read(r);
+            if (version >= 6) g.Flasks.Read(r,version);
             if (version < 6 && !g.Profile.WorkshopStarted && g.Gems==0) g.Gems=250;
             if (stream.Length-stream.Position is not (0 or 48)) throw new InvalidDataException();
             if (stream.Position < stream.Length)
