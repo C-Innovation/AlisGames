@@ -70,6 +70,9 @@ public partial class FlasksPage : BasePage
     private void Home(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Main);
     private void Close(object? sender,RoutedEventArgs e)
     {
+        ParentPanel.Content=null;
+        ParentPanel.IsVisible=false;
+        Description.IsVisible=true;
         Shade.IsVisible=false;
         Surface.IsEnabled=true;
         accept=null;
@@ -98,6 +101,24 @@ public partial class FlasksPage : BasePage
         var action=accept;
         Close(sender,e);
         action?.Invoke();
+    }
+
+    private void ParentRefill(object? sender,RoutedEventArgs e)
+    {
+        if (Board.IsPouring) return;
+        if (failed) { Confetti.ShowNotice("Сохранение недоступно"); return; }
+        Ask(save.HasPassword ? "Пополнение колб" : "Задайте родительский пароль","","",()=>{});
+        Accept.IsVisible=Description.IsVisible=false;
+        ParentPanel.IsVisible=true;
+        ParentPanel.Content=new ParentForm(save,ApplicationPage.Flasks,result =>
+        {
+            Close(sender,e);
+            if (result==null) { Confetti.ShowNotice("Неверный пароль"); return; }
+            Commit();
+            if (failed) return;
+            if (result.Length==0) ParentRefill(sender,e);
+            else Confetti.ShowNotice(result);
+        });
     }
 
     private void Commit()
@@ -271,7 +292,7 @@ public partial class FlasksPage : BasePage
         if(!G.Active) { Hint.Text="Уровень уже в начальном состоянии."; return; }
         G.Recover();
         if(G.Attempts==0) { BuyLife(null,null); return; }
-        Ask("Переиграть уровень?","Купленные подсказки «Показать» и «Пустая колба» сохранятся. Первый ход спишет одну попытку.",
+        Ask("Переиграть уровень?","Все открытые слои и купленные колбы сохранятся. Первый ход спишет одну попытку.",
             "Начать заново",()=>{ if(G.Restart()) { Board.Clear(); Commit(); } });
     }
     private void BuyLife(object? sender,RoutedEventArgs? e)

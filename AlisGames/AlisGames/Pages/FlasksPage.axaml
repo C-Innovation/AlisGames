@@ -27,6 +27,7 @@
     <StackPanel Spacing="6" Orientation="Horizontal">
      <local:GameButton Symbol="Главное меню" Click="Home"/>
      <TextBlock x:Name="Balance" FontSize="17" FontWeight="Bold" Foreground="#8CEAFF" Margin="5,0"/>
+     <Button x:Name="ParentButton" Content="+" Click="ParentRefill" Background="#16786F" FontSize="18" FontWeight="Bold" AutomationProperties.Name="Пополнение"/>
      <Button x:Name="Stars" Foreground="#FFBEF5" Click="Trade"/>
      <Button x:Name="Lives" Foreground="#FFD596" Click="BuyLife"/>
      <local:GameButton x:Name="Audio" Click="ToggleSound"/>
@@ -83,6 +84,7 @@
        <TextBlock x:Name="Heading" TextWrapping="Wrap" FontWeight="Bold" FontSize="21" Foreground="#FFDB89"/>
        <local:GameButton x:Name="Cancel" Grid.Column="1" Symbol="Закрыть" Click="Close"/>
       </Grid>
+      <ContentControl x:Name="ParentPanel" HorizontalContentAlignment="Stretch" IsVisible="False"/>
       <TextBlock x:Name="Description" TextWrapping="Wrap" FontSize="16"/>
       <Button x:Name="VictoryLevels" Click="ChooseLevel" Content="▦   Выбрать уровень" HorizontalAlignment="Stretch" IsVisible="False"/>
       <StackPanel x:Name="LevelList" Spacing="6" IsVisible="False"/>

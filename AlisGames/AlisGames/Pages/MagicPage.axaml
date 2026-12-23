@@ -27,15 +27,17 @@
      <Button Content="+" Click="ParentRefill" Background="#16786F" FontWeight="Bold" FontSize="18"/>
     </StackPanel>
    </Viewbox>
-   <Viewbox Grid.Row="1" Height="82" StretchDirection="DownOnly">
-    <StackPanel x:Name="Orders" Orientation="Horizontal" Spacing="7"/>
-   </Viewbox>
+   <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                 HorizontalContentAlignment="Center" MaxWidth="700">
+    <StackPanel x:Name="Orders" Orientation="Horizontal" Spacing="7" Margin="0,0,0,5"/>
+   </ScrollViewer>
    <Viewbox Grid.Row="2"><local:MagicBoard x:Name="Board" Width="700" Height="900"/></Viewbox>
    <Grid Grid.Row="3" MaxWidth="610" RowDefinitions="42,44" RowSpacing="4">
     <TextBlock x:Name="Hint" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" FontSize="13"/>
     <Viewbox Grid.Row="1" StretchDirection="DownOnly">
      <StackPanel Orientation="Horizontal" Spacing="6">
       <local:GameButton Click="Storage" Symbol="Склад" x:Name="Store"/>
+      <local:GameButton x:Name="Cards" Symbol="Хранилище карт" Click="CardsDialog" Background="#753B99"/>
       <local:GameButton Click="ToggleAudio" x:Name="Audio"/>
       <local:GameButton Click="Book" Symbol="Коллекции"/>
       <local:GameButton Click="AutoMerge" Symbol="Автообъединение" Background="#18776E"/>
@@ -46,6 +48,7 @@
     </Viewbox>
    </Grid>
   </Grid>
+  <Canvas x:Name="DragLayer" IsHitTestVisible="False"/>
   <Border x:Name="Shade" IsVisible="False" Background="#B5100A22" Padding="10">
    <Border Background="#342859" BorderBrush="#8B72CD" BorderThickness="2" CornerRadius="22" VerticalAlignment="Center" Padding="14" MaxWidth="490">
     <Grid RowDefinitions="Auto,*" RowSpacing="10">

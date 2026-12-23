@@ -9,10 +9,47 @@ namespace AlisGames;
 
 public sealed class MagicBoard : Control
 {
-    public Workshop Game { get; set; } = new();
+    private Workshop game = new();
+    public Workshop Game
+    {
+        get => game;
+        set
+        {
+            game.CloneCreated -= Fly;
+            game = value;
+            game.CloneCreated += Fly;
+        }
+    }
+    public event Action<int>? CloneTapped;
     public int Selected { get; set; } = -1;
     public event Action<bool>? Changed;
     public event Action<int>? Cooling;
+    public event Action? NoSpace;
+    public Canvas? DragLayer { get; set; }
+    private ItemIcon? draggedIcon;
+    public Button? StorageTarget { get; set; }
+    public event Action<int>? StoreRequested;
+
+    private bool OverStorage(PointerEventArgs e) =>
+        StorageTarget is { } target && Game[pressed] is not (0 or Workshop.Joker) &&
+        !Workshop.Source(Game[pressed]) && new Rect(target.Bounds.Size).Contains(e.GetPosition(target));
+
+    private bool storageHighlighted;
+    private object? storageTip;
+    private void HighlightStorage(bool active)
+    {
+        if (StorageTarget is not { } target || storageHighlighted==active) return;
+        storageHighlighted=active;
+        if (active)
+        {
+            storageTip=ToolTip.GetTip(target);
+            ToolTip.SetIsOpen(target,false);
+            ToolTip.SetTip(target,null);
+        }
+        else ToolTip.SetTip(target,storageTip);
+        target.BorderBrush=Brushes.Aquamarine;
+        target.BorderThickness=new Thickness(active ? 3 : 0);
+    }
     private int merged = -1;
     private long mergeTime;
     private IPointer? pointer;
@@ -38,6 +75,7 @@ public sealed class MagicBoard : Control
 
     private bool Emit(int index)
     {
+        if (Game.Full) { NoSpace?.Invoke(); return false; }
         int end = Game.Generate(index);
         if (end < 0) return false;
         Fly(index,end);
@@ -69,6 +107,12 @@ public sealed class MagicBoard : Control
         start = e.GetPosition(this);
         pressed = Index(start);
         if (pressed < 0) return;
+        if (Game.IsClone(pressed))
+        {
+            e.Handled = true;
+            CloneTapped?.Invoke(pressed);
+            return;
+        }
         pointer = e.Pointer;
         pointer.Capture(this);
         repeated = false;
@@ -85,7 +129,28 @@ public sealed class MagicBoard : Control
         if (e.Pointer != pointer || Game[pressed] == 0) return;
         position = e.GetPosition(this);
         dragging |= double.Hypot(position.X - start.X, position.Y - start.Y) > 14;
-        if (dragging) repeat.Stop();
+        if (dragging)
+        {
+            repeat.Stop();
+            HighlightStorage(OverStorage(e));
+            if (DragLayer is { } layer)
+            {
+                if (draggedIcon==null)
+                {
+                    int id=Game[pressed];
+                    draggedIcon=new ItemIcon { Item=id, Rank=Workshop.Source(id) ? Game.Rank(Workshop.Family(id)) : 0 };
+                    layer.Children.Add(draggedIcon);
+                }
+                // The board is scaled by a Viewbox. Measure one cell in page coordinates.
+                var origin=this.TranslatePoint(default,layer);
+                var corner=this.TranslatePoint(new Point(100,0),layer);
+                double size=Math.Abs((corner?.X ?? 50)-(origin?.X ?? 0));
+                var point=e.GetPosition(layer);
+                draggedIcon.Width=draggedIcon.Height=size;
+                Canvas.SetLeft(draggedIcon,Math.Clamp(point.X-size/2,0,Math.Max(0,layer.Bounds.Width-size)));
+                Canvas.SetTop(draggedIcon,Math.Clamp(point.Y-size/2,0,Math.Max(0,layer.Bounds.Height-size)));
+            }
+        }
         InvalidateVisual();
     }
 
@@ -93,6 +158,12 @@ public sealed class MagicBoard : Control
     {
         repeat.Stop();
         pointer = null;
+        if (draggedIcon!=null)
+        {
+            DragLayer?.Children.Remove(draggedIcon);
+            draggedIcon=null;
+        }
+        HighlightStorage(false);
         dragging = false;
         InvalidateVisual();
     }
@@ -102,19 +173,18 @@ public sealed class MagicBoard : Control
         if (e.Pointer != pointer) return;
         int target = Index(e.GetPosition(this));
         bool drag = dragging || target != pressed;
+        bool store = drag && !repeated && OverStorage(e);
         e.Pointer.Capture(null);
+        if (store) { StoreRequested?.Invoke(pressed); return; }
         if (target < 0 || repeated) return;
         bool changed = false;
         if (drag)
         {
-            bool pair = Game[pressed] == Game[target];
+            bool pair = Game.CanMerge(pressed,target);
             changed = Game.Move(pressed, target);
             if (changed && pair)
             {
-                merged = target;
-                mergeTime = Environment.TickCount64;
-                timer.Start();
-                if (Game.Sound) GameAudio.Play?.Invoke("merge");
+                Pop(target);
             }
             Selected = changed ? target : Game[pressed] == 0 ? -1 : pressed;
         }
@@ -123,13 +193,21 @@ public sealed class MagicBoard : Control
             if (Selected == target)
             {
                 changed = Emit(target);
-                if (!changed && Game.Remaining(Workshop.Family(Game[target])) > 0)
+                if (!changed && !Game.Full && Game.Remaining(Workshop.Family(Game[target])) > 0)
                     Cooling?.Invoke(Workshop.Family(Game[target]));
             }
             Selected = target;
         }
         else Selected = target == Selected || Game[target] == 0 ? -1 : target;
         Changed?.Invoke(changed);
+    }
+
+    public void Pop(int target)
+    {
+        merged = target;
+        mergeTime = Environment.TickCount64;
+        timer.Start();
+        if (Game.Sound) GameAudio.Play?.Invoke("merge");
     }
 
     private static readonly IBrush[] Tiles = [Brush.Parse("#453765"), Brush.Parse("#514075")];
@@ -144,7 +222,7 @@ public sealed class MagicBoard : Control
         {
             using var offset = context.PushTransform(Matrix.CreateTranslation(i % 7 * 100, i / 7 * 100));
             int id = Game[i];
-            bool match = focus >= 0 && id != 0 && Game[focus] == id && !Workshop.Source(id) && Workshop.Tier(id) < Workshop.Limit(id);
+            bool match = focus >= 0 && Game.CanMerge(focus,i);
             var pen = i == focus || dragging && Index(position) == i ? Active : match ? Pair : null;
             context.DrawRectangle(Tiles[i % 2], pen, new Rect(4, 4, 92, 92), 15, 15);
             if (id != 0 && !(dragging && pressed == i) && !flights.Exists(f => f.To == i && f.Id == id))
@@ -165,14 +243,22 @@ public sealed class MagicBoard : Control
                     }
                 }
                 else MagicArt.Draw(context, id, true, Workshop.Source(id) ? Game.Rank(Workshop.Family(id)) : 0);
-                if (Workshop.Source(id)) DrawCharges(context,Workshop.Family(id));
+                if (Game.IsClone(i))
+                {
+                    context.DrawEllipse(Brush.Parse("#584FEFFF"),new Pen(Brushes.Aquamarine,3),new Point(50,48),44,44);
+                    context.DrawRectangle(Brushes.MidnightBlue,null,new Rect(20,66,60,27),10,10);
+                    var text = new FormattedText(Game.SecondsLeft(i)+"с",System.Globalization.CultureInfo.InvariantCulture,
+                        FlowDirection.LeftToRight,new Typeface(FontFamily.Default),20,Brushes.Aquamarine);
+                    context.DrawText(text,new Point(50-text.Width/2,66));
+                }
+                else if (Workshop.Source(id)) DrawCharges(context,Workshop.Family(id));
             }
         }
         DrawFlights(context);
-        if (dragging)
+        if (dragging && draggedIcon==null)
         {
             using var offset = context.PushTransform(Matrix.CreateTranslation(position.X - 50, position.Y - 50));
-            MagicArt.Draw(context, Game[pressed]);
+            MagicArt.Draw(context, Game[pressed],true,Workshop.Source(Game[pressed]) ? Game.Rank(Workshop.Family(Game[pressed])) : 0);
         }
     }
 
@@ -187,25 +273,36 @@ public sealed class MagicBoard : Control
             return;
         }
         c.DrawRectangle(Brush.Parse("#C01D153E"),null,new Rect(4,4,92,92),15,15);
-        var label = new FormattedText(left+"с", System.Globalization.CultureInfo.InvariantCulture,
-            FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal,FontWeight.Bold),
-            30, Brushes.Gold);
-        c.DrawText(label,new Point(50-label.Width/2,50-label.Height/2));
+        double phase = Environment.TickCount64 / 320d;
+        for (int n=0; n<24; n++)
+        {
+            double angle = n*Math.Tau/24 - Math.PI/2;
+            var p = new Point(50+32*Math.Cos(angle),50+32*Math.Sin(angle));
+            double radius = 3.2 + 1.2*Math.Cos(angle-phase);
+            c.DrawEllipse(n*Game.Cooldown(f)<24*left ? Brushes.Gold : Brushes.SlateGray,null,p,radius,radius);
+        }
+        c.DrawLine(new Pen(Brushes.White,4),new Point(50,50),new Point(50+20*Math.Sin(phase),50-20*Math.Cos(phase)));
+        c.DrawEllipse(Brushes.Gold,null,new Point(50,50),5,5);
+        cooling = true;
+        timer.Start();
     }
 
+    private bool cooling;
     private record Flight(int From, int To, int Id, long Start);
     private readonly System.Collections.Generic.List<Flight> flights = new();
     private readonly Avalonia.Threading.DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
     public MagicBoard()
     {
+        game.CloneCreated += Fly;
         repeat.Tick += RepeatTick;
-        DetachedFromVisualTree += (_,_) => StopInput();
+        DetachedFromVisualTree += (_,_) => ResetVisuals();
         timer.Tick += (_, _) =>
         {
             flights.RemoveAll(f => Environment.TickCount64 - f.Start >= 370 || Game[f.To] != f.Id);
             if (Environment.TickCount64 - mergeTime >= 480) merged = -1;
-            if (flights.Count == 0 && merged < 0) timer.Stop();
+            if (flights.Count == 0 && merged < 0 && !cooling) timer.Stop();
+            cooling = false;
             InvalidateVisual();
         };
     }

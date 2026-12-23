@@ -3,12 +3,12 @@ using System.IO;
 
 namespace AlisGames.Core;
 
-public enum DailyGoal { Merge, Orders, Pairs, Victory }
+public enum DailyGoal { Merge, Orders, Pairs, Victory, Crystals, Powers }
 
 public sealed class GameProfile
 {
     private readonly TimeProvider clock;
-    private readonly byte[] counts = new byte[4];
+    private readonly byte[] counts = new byte[6];
     private readonly long[] bestTimes = new long[3];
     private readonly int[] bestMoves = new int[3];
     private int day;
@@ -50,6 +50,8 @@ public sealed class GameProfile
             DailyGoal.Orders => 2 + day % 2,
             DailyGoal.Pairs => 6 + day % 3 * 2,
             DailyGoal.Victory => 1,
+            DailyGoal.Crystals => 60 + day%3*15,
+            DailyGoal.Powers => 3,
             _ => throw new ArgumentOutOfRangeException(nameof(goal))
         };
     }
@@ -57,6 +59,7 @@ public sealed class GameProfile
     {
         DailyGoal.Merge => 1, DailyGoal.Orders => 3,
         DailyGoal.Pairs => 2, DailyGoal.Victory => 4,
+        DailyGoal.Crystals => 2, DailyGoal.Powers => 3,
         _ => throw new ArgumentOutOfRangeException(nameof(goal))
     };
     public int Progress(DailyGoal goal)
@@ -72,10 +75,10 @@ public sealed class GameProfile
         current = (byte)Math.Min(limit,current+by);
         if (current == limit) Stars += Prize(goal);
     }
-    internal bool Spend()
+    internal bool Spend(int amount = 1)
     {
-        if (Stars <= 0) return false;
-        Stars--;
+        if (amount <= 0 || Stars < amount) return false;
+        Stars -= amount;
         return true;
     }
     public long BestTime(int difficulty) => bestTimes[difficulty];
@@ -95,16 +98,17 @@ public sealed class GameProfile
         Refresh();
         w.Write(day);
         w.Write(Stars);
-        w.Write(counts);
+        w.Write(counts,0,4);
         w.Write(PairSound);
         w.Write(WorkshopStarted);
         for (int i=0;i<3;i++) { w.Write(bestTimes[i]); w.Write(bestMoves[i]); }
+        w.Write(counts,4,2);
     }
-    internal void Read(BinaryReader r)
+    internal void Read(BinaryReader r,bool extended)
     {
         day=r.ReadInt32();
         Stars=r.ReadInt32();
-        r.BaseStream.ReadExactly(counts);
+        r.BaseStream.ReadExactly(counts.AsSpan(0,4));
         PairSound=r.ReadBoolean();
         WorkshopStarted=r.ReadBoolean();
         for (int i=0;i<3;i++)
@@ -114,6 +118,7 @@ public sealed class GameProfile
             if (bestTimes[i]<0 || bestMoves[i]<0) throw new InvalidDataException();
         }
         if (Stars<0 || day<0 || day>DateOnly.MaxValue.DayNumber) throw new InvalidDataException();
+        if (extended) r.BaseStream.ReadExactly(counts.AsSpan(4));
         Refresh();
     }
 }

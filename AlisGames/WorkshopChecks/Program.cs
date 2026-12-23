@@ -38,14 +38,183 @@ for (int level=0;level<3;level++)
     Check(round.Won && round.Moves==pairs.Length+1);
 }
 
+// Reproduce the old starting board and v7 save for migration and interaction tests.
+static byte[] LegacyPrefix(string path)
+{
+    var bytes=File.ReadAllBytes(path);
+    return bytes[..208].Concat(bytes[210..^(8+105)]).ToArray();
+}
+static byte[] OldBoard(string path, TimeProvider time)
+{
+    new Workshop(time:time).Save(path);
+    var data=LegacyPrefix(path);
+    BitConverter.GetBytes(7).CopyTo(data,0);
+    for (int f=0; f<4; f++)
+    {
+        int id=Workshop.SourceId(f);
+        data[4+7+2*f]=(byte)id;
+        data[4+21+2*f]=data[4+28+2*f]=(byte)(id+1);
+        data[4+42+2*f]=(byte)(id+2);
+    }
+    Array.Fill(data,(byte)3,77,6);
+    Array.Clear(data,152,6);
+    File.WriteAllBytes(path,data);
+    return data;
+}
+
+var crystalTime=new ManualTime();
+var crystalProfile=new GameProfile(crystalTime);
+var campaign3=new Crystals(crystalProfile,crystalTime,new Random(37));
+Check(!campaign3.Play(7,8) && !campaign3.Play(0,0) && campaign3.Energy==50 && campaign3.Gems==250);
+var formed=new HashSet<CrystalPower>();
+for(int level=1;level<=100;level++)
+{
+    int balance=campaign3.Gems;
+    while(!campaign3.Won)
+    {
+        if(campaign3.Energy==0) { crystalTime.Seconds+=15000; campaign3.Recover(); }
+        var move=campaign3.FindMove()!.Value;
+        int power=campaign3.Energy;
+        Check(campaign3.Play(move.A,move.B) && campaign3.Energy==power-1+campaign3.BonusEnergy);
+        foreach(var wave in campaign3.Waves)
+            for(int i=0;i<Crystals.Count;i++)
+                if(wave.Cleared[i]!=wave.Before[i] && wave.Cleared[i]!=0)
+                    formed.Add(Crystals.Power(wave.Cleared[i]));
+    }
+    Check(campaign3.Gems==balance+campaign3.Reward+campaign3.Bonus && !campaign3.Play(0,0,CrystalPower.Prism));
+    Check(campaign3.Reward%10==0 && campaign3.MaxEnergy==50+5*(level-1));
+    int beforeLevel=campaign3.Energy;
+    var kept=Enumerable.Range(0,80).Select(i=>campaign3[i]).ToArray();
+    Check(campaign3.Next()==(level<100));
+    Check(campaign3.Energy==beforeLevel+(level<100 ? 5 : 0));
+    Check(Enumerable.Range(0,80).All(i=>campaign3[i]==kept[i]));
+}
+Check(formed.Count==3);
+campaign3.ReplayFinal();
+Check(!campaign3.Won && campaign3.Level==100 && campaign3.Progress==0);
+Check(Enum.GetValues<DailyGoal>().Sum(GameProfile.Prize)==15);
+Console.WriteLine("100 crystal levels passed");
 var clock = new ManualTime();
-var game = new Workshop(rng,clock);
+var freshGame = new Workshop(rng,clock);
+Check(freshGame.OrderCount==1 && freshGame.MergePrice==0 && freshGame[13]==34);
+Check(Enumerable.Range(0,Workshop.Count).Count(i=>freshGame[i]!=0)==1);
+Check(Enumerable.Range(0,freshGame.Length(0)).All(j=>Workshop.Family(freshGame.Request(0,j))==3));
 var file = Path.GetTempFileName();
 try
 {
     // Advance wall time with no dispatcher ticks. Compare resuming a suspended
     // session with a fresh load from exactly the same saved state.
-    var suspended = new Workshop(rng,clock);
+    var dailyAccount=new Workshop(time:clock);
+    while(dailyAccount.Profile.Earned<5 && dailyAccount.Crystals.Energy>0)
+    {
+        var puzzle=dailyAccount.Crystals;
+        if(puzzle.Won) Check(puzzle.Next());
+        if(dailyAccount.Profile.Progress(DailyGoal.Powers)<3) Check(puzzle.Play(35,35,CrystalPower.Flower));
+        else
+        {
+            var hint=puzzle.FindMove()!.Value;
+            Check(puzzle.Play(hint.A,hint.B));
+        }
+    }
+    dailyAccount.Save(file);
+    var reloadDaily=Workshop.Load(file,clock);
+    Check(reloadDaily.Profile.Earned==5 && reloadDaily.Profile.Stars==5);
+    int wallet=reloadDaily.Crystals.Gems;
+    Check(reloadDaily.Crystals.Exchange() && reloadDaily.Crystals.Gems==wallet+100 && reloadDaily.Profile.Stars==4);
+    Check(reloadDaily.Restart().Crystals==reloadDaily.Crystals);
+    var legacy9=LegacyPrefix(file).Concat(File.ReadAllBytes(file)[^8..]).ToArray();
+    BitConverter.GetBytes(9).CopyTo(legacy9,0);
+    File.WriteAllBytes(file,legacy9);
+    Check(Workshop.Load(file,clock).Crystals.Level==1 && Workshop.Load(file,clock).Profile.Stars==5);
+    var account=new Workshop(time:clock);
+    var crystalGame=account.Crystals;
+    Check(crystalGame.Play(35,35,CrystalPower.Flower) && crystalGame.Waves[0].Cleared.Count(x=>x==0)==9);
+    Check(crystalGame.Gems==225+(crystalGame.Won ? crystalGame.Reward+crystalGame.Bonus : 0) && crystalGame.Energy==49+crystalGame.BonusEnergy);
+    clock.Seconds=299;
+    account.Save(file);
+    var resumed=Workshop.Load(file,clock);
+    Check(resumed.Crystals.Energy==crystalGame.Energy && resumed.Crystals.SecondsLeft==(crystalGame.Energy<50 ? 1 : 0));
+    Check(Enumerable.Range(0,80).All(i=>resumed.Crystals[i]==crystalGame[i]));
+    clock.Seconds++;
+    resumed.Crystals.Recover();
+    Check(resumed.Crystals.Energy==Math.Max(50,crystalGame.Energy) && resumed.Crystals.Gems==crystalGame.Gems);
+    Check(resumed.SetPassword("abcdef") && !resumed.RefillCrystals("wrong",100,100));
+    Check(resumed.RefillCrystals("abcdef",300,1000) && resumed.Crystals.Energy==Math.Max(50,crystalGame.Energy)+300 && resumed.Crystals.Gems==crystalGame.Gems+1000);
+    Check(resumed.Gems==250 && resumed.Flasks.Gems==250);
+    foreach(var kind in new[]{CrystalPower.Star,CrystalPower.Prism})
+    {
+        var isolated=new Workshop(time:clock).Crystals;
+        int color=Crystals.Color(isolated[35]);
+        int expected=kind==CrystalPower.Star ? 17 : Enumerable.Range(0,80).Count(i=>Crystals.Color(isolated[i])==color);
+        Check(isolated.Play(35,35,kind) && isolated.Waves[0].Cleared.Count(x=>x==0)==expected);
+        Check(isolated.Gems==250-Crystals.Price(kind)+(isolated.Won ? isolated.Reward+isolated.Bonus : 0));
+    }
+    var shop=resumed.Crystals;
+    shop.Reset();
+    Check(!shop.BuyEnergy(0) && !shop.BuyEnergy(51) && shop.BuyEnergy(4));
+    Check(shop.Energy==54 && shop.Gems==230 && shop.MaxEnergy==50);
+    shop.Reset();
+    Check(shop.Gems==250 && shop.Energy==50 && shop.Progress==0 && resumed.HasPassword);
+    clock.Seconds=0;
+    var offers=new Workshop(new AlwaysClone(),clock);
+    int left=offers.Generate(13),right=offers.Generate(13);
+    Check(offers.Move(left,right));
+    int clone=Enumerable.Range(0,Workshop.Count).Single(offers.IsClone);
+    Check(offers.Amount(36)==1 && offers.ClonePrice(clone)==10 && offers.SecondsLeft(clone)==30);
+    Check(!offers.Move(clone,right) && !offers.Move(right,clone) && !offers.Transfer(0,clone));
+    offers.Remove(clone);
+    Check(offers.IsClone(clone) && offers.MergePrice==0 && !offers.CanUpgrade(clone));
+    offers.Save(file);
+    clock.Seconds=29;
+    var bought=Workshop.Load(file,clock);
+    Check(bought.BuyClone(clone) && bought.Gems==240 && bought.Amount(36)==2 && !bought.BuyClone(clone));
+    clock.Seconds=30;
+    Check(!offers.BuyClone(clone) && offers.ExpireClones() && Workshop.Load(file,clock)[clone]==0);
+    clock.Seconds=0;
+    var progression=new Workshop(rng,clock);
+    string[] ranks=["0001","0002","0013","0023","0035","0045","1045","2045","3045","4145","4245","4345","4445"];
+    foreach (var expected in ranks)
+    {
+        Check(string.Concat(Enumerable.Range(0,4).Select(progression.Rank))==expected);
+        Check(progression.OrderCount==expected.Count(x=>x!='0'));
+        Check(progression.Needed%10==0 && progression.Needed>=60 && (progression.Level!=1 || progression.Needed==60));
+        Check(progression.MaxEnergy==195+5*progression.Level && progression.Jokers==progression.Level/5);
+        for(int i=0;i<progression.OrderCount;i++)
+        for(int j=0;j<progression.Length(i);j++)
+        {
+            int id=progression.Request(i,j);
+            Check(Workshop.Tier(id)>=2 && progression.Rank(Workshop.Family(id))>=(id>44 ? 2 : 1));
+        }
+        progression.Save(file);
+        var bytes=File.ReadAllBytes(file);
+        BitConverter.GetBytes(progression.Needed-2).CopyTo(bytes,87);
+        bytes[77]=bytes[78]=36;
+        bytes[152]=0;
+        var free=Enumerable.Range(0,Workshop.Count).Where(i=>progression[i]==0).Take(2).ToArray();
+        foreach(int index in free) bytes[4+index]=36;
+        File.WriteAllBytes(file,bytes);
+        progression=Workshop.Load(file,clock);
+        Check(progression.Complete(0));
+    }
+    int target=progression.Generate(13), original=progression[target];
+    int joker=progression.PlaceJoker();
+    Check(joker>=0 && progression[joker]==Workshop.Joker && !progression.Move(joker,13));
+    Check(!progression.Transfer(0,joker) && progression.StoreJoker(joker) && progression.Jokers==2);
+    joker=progression.PlaceJoker();
+    progression.Save(file);
+    progression=Workshop.Load(file,clock);
+    Check(progression[joker]==Workshop.Joker && progression.CanMerge(joker,target));
+    Check(progression.Move(joker,target) && progression[target]==original+1 && progression[joker]==0);
+    progression.Save(file);
+    Check(Workshop.Load(file,clock).Jokers==1 && progression.Restart().Jokers==0);
+    var full=File.ReadAllBytes(file);
+    for(int i=0;i<Workshop.Count;i++) if(full[4+i]==0) full[4+i]=35;
+    File.WriteAllBytes(file,full);
+    var packed=Workshop.Load(file,clock);
+    Check(packed.Full && packed.PlaceJoker()<0 && packed.Jokers==1 && packed.Generate(13)<0);
+    OldBoard(file,clock);
+    var game=Workshop.Load(file,clock);
+    var suspended = Workshop.Load(file,clock);
     foreach (int generator in new[]{7,9,11,13})
         for (int n=0;n<15;n++)
         {
@@ -103,15 +272,23 @@ try
             Check(campaign.Profile.Stars==4);
             var replay=Workshop.Load(file,clock);
             Check(replay.Flasks.Next() && replay.Flasks.Hidden);
+            var natural=Workshop.Load(file,clock).Flasks;
+            Check(natural.Next());
+            int before=natural.Unknown;
+            Check(natural.Pour(0,natural.Count-1) && natural.Unknown<before);
+            int after=natural.Unknown;
+            Check(natural.Restart() && natural.Unknown==after);
             int total=replay.Flasks.Unknown;
             int shown=replay.Flasks.Reveal();
             Check(shown is >=5 and <=10 && replay.Flasks.BuyExtra());
             int extra=replay.Flasks.Count-1;
             Check(replay.Flasks.Capacity(extra)==1 && replay.Flasks.Pour(0,extra) && !replay.Flasks.CanUndo);
-            Check(replay.Flasks.Restart() && replay.Flasks.Extra && replay.Flasks.Unknown==total-shown);
+            int unknownAfterPour=replay.Flasks.Unknown;
+            Check(unknownAfterPour<=total-shown);
+            Check(replay.Flasks.Restart() && replay.Flasks.Extra && replay.Flasks.Unknown==unknownAfterPour);
             replay.Restart().Save(file);
             var checkSave=Workshop.Load(file,clock).Flasks;
-            Check(checkSave.Extra && checkSave.Unknown==total-shown && checkSave.Level==17);
+            Check(checkSave.Extra && checkSave.Unknown==unknownAfterPour && checkSave.Level==17);
             var trial=Workshop.Load(file,clock);
             var f=trial.Flasks;
             int gems=f.Gems,stars=trial.Profile.Stars;
@@ -141,7 +318,8 @@ try
     Check(practice.Flasks.Pour(0,2) && practice.Flasks.CanUndo && practice.Flasks.Attempts==19);
     practice.Save(file);
     // Version 6 stored Level before the wallet and had no records or suspended board.
-    var currentSave=File.ReadAllBytes(file);
+    var currentSave=LegacyPrefix(file);
+    OldBoard(file,clock).AsSpan(4,79).CopyTo(currentSave.AsSpan(4));
     var previousSave=currentSave[..208].Concat(currentSave[624..628]).Concat(currentSave[208..224])
         .Concat(currentSave[629..^1]).ToArray();
     BitConverter.GetBytes(6).CopyTo(previousSave,0);
@@ -181,6 +359,8 @@ try
     var daily=rich;
     for(int pass=0;pass<4;pass++)
     {
+        clock.Seconds+=31;
+        daily.ExpireClones();
         daily.Save(file);
         var d=File.ReadAllBytes(file);
         d[4]=d[5]=d[77]=d[78]=3;
@@ -221,6 +401,7 @@ try
         daily.Profile.BestTime(2)==20002 && daily.Profile.BestMoves(1)==10);
     clock.Seconds=86400;
     Check(daily.Profile.Earned==0 && daily.Profile.Stars==7);
+    Check(daily.BuyJoker() && daily.Jokers==1 && daily.Profile.Stars==2 && !daily.BuyJoker());
     clock.Seconds=0;
     fixture[77]=fixture[78]=fixture[152]=3;
     fixture[155]=2;
@@ -239,8 +420,9 @@ try
         fixture[155]=1;
         File.WriteAllBytes(file,fixture);
         var priced=Workshop.Load(file,clock);
-        Check(priced.Bonus(0)==new[]{1,3,5,10,20,50,100,150,250}[tier-2]);
-        Check(priced.Bonus(0,true)==new[]{1,3,5,10,20,50,50,75,100}[tier-2]);
+        Check(priced.Points(0)==2*new[]{1,2,3,4,5,6,8,10,12}[tier-2]);
+        Check(priced.Bonus(0)==new[]{1,3,5,10,20,50,75,100,250}[tier-2]);
+        Check(priced.Bonus(0,true)==new[]{1,2,3,4,5,6,8,10,25}[tier-2]);
     }
     BitConverter.GetBytes(3).CopyTo(fixture,0);
     fixture[77]=2;
@@ -256,10 +438,11 @@ try
     game.Sound = false;
     game.Save(file);
     var snapshot = File.ReadAllBytes(file);
-    foreach (var (level,limit,timeout) in new[]{(1,15,10),(2,20,20),(10,30,45),(18,45,60)})
+    foreach (var (level,limit,timeout) in new[]{(1,15,10),(8,20,20),(9,30,45),(10,45,60)})
     {
         clock.Seconds = 0;
         BitConverter.GetBytes(level).CopyTo(snapshot,83);
+        snapshot[^8]=snapshot[^7]=3;
         BitConverter.GetBytes(100).CopyTo(snapshot,91);
         File.WriteAllBytes(file,snapshot);
         var charged = Workshop.Load(file,clock);
@@ -295,9 +478,9 @@ try
     Check(game.SetPassword("secret1") && !game.SetPassword("secret2"));
     game.Save(file);
     game=Workshop.Load(file,clock);
-    Check(!game.Refill("incorrect") && game.Refill("secret1") && game.Energy==300);
+    Check(!game.Refill("incorrect",300,1000) && game.Refill("secret1",100,1) && game.Energy==300 && game.Gems==251);
     Check(!game.Transfer(0,7) && game.Transfer(0,21) && game.Stored(0)==2);
-    Check(game.Transfer(0,-1) && game.Stored(0)==0 && game.Gems==250);
+    Check(game.Transfer(0,-1) && game.Stored(0)==0 && game.Gems==251);
 
     // Prepare deterministic board and order fixtures using the version 4 layout.
     game.Save(file);
@@ -310,15 +493,20 @@ try
     game=Workshop.Load(file,clock);
     Check(!game.Move(21,22));
     Check(!game.Exchange(60,true) && game.Exchange(64,true) && game.Energy==310 && game.Exchange(64,false) && game.Exchange(64,false));
-    Check(!game.Exchange(60,true) && game.Unlock() && game.Slots==3 && game.Gems==250);
+    Check(!game.Exchange(60,true) && game.Unlock() && game.Slots==3 && game.Gems==251);
     var fresh=game.Restart();
-    Check(fresh.HasPassword && fresh.Refill("secret1") && fresh.Slots==2 && fresh.Gems==250);
+    Check(fresh.HasPassword && fresh.Refill("secret1",300,1000) && fresh.Slots==2 && fresh.Gems==1250 && fresh.Energy==500);
+    Check(!fresh.Refill("secret1",301,1) && !fresh.Refill("secret1",1,1001));
+    Check(fresh.Flasks.Pour(0,2) && !fresh.RefillFlasks("wrong",1,1000));
+    Check(fresh.Flasks.Attempts==19 && fresh.Flasks.Gems==250 && fresh.RefillFlasks("secret1",1,1000));
+    Check(fresh.Flasks.Attempts==20 && fresh.Flasks.Gems==1250 && fresh.Gems==1250);
     int previous=1;
-    for(int n=0;n<150 && game.Level<100;n++)
+    for(int n=0;n<100 && game.Level<100;n++)
     {
         Check(Enumerable.Range(0,game.Length(0)).All(j=>Workshop.Tier(game.Request(0,j))>=2));
         game.Save(file);
         data=File.ReadAllBytes(file);
+        BitConverter.GetBytes(game.Needed-24).CopyTo(data,87);
         data[4]=data[77]=data[78]=11;
         data[152]=data[155]=0;
         data[5]=0;
@@ -333,8 +521,8 @@ try
         Check(game.Level>=previous && game.Gems==gems+500+Enumerable.Range(previous+1,game.Level-previous).Sum(Workshop.LevelGems));
         previous=game.Level;
     }
-    Check(game.Level==100 && game.MaxEnergy==2180 && game.Energy==10210);
-    Check(Enumerable.Range(0,4).All(f=>game.Rank(f)==4));
+    Check(game.Level==100 && game.MaxEnergy==695 && game.Jokers==20 && game.Energy==10210);
+    Check(Enumerable.Range(0,4).All(f=>game.Rank(f)==(f==3 ? 5 : 4)));
     while(game.Slots<10) Check(game.Unlock());
     Check(!game.Unlock());
 }
@@ -346,6 +534,13 @@ AppBuilder.Configure<App>().UseSkia()
 var played = new List<string>();
 GameAudio.Play = played.Add;
 var board = new MagicBoard { Width = 700, Height = 900 };
+var boardFile=Path.GetTempFileName();
+try
+{
+    OldBoard(boardFile,clock);
+    board.Game=Workshop.Load(boardFile,clock);
+}
+finally { File.Delete(boardFile); }
 var window = new Window { Content = board, Width = 700, Height = 900 };
 window.Show();
 void Drag(Point a, Point b)
@@ -391,6 +586,23 @@ void Snapshot(string name)
     using var frame = shell.CaptureRenderedFrame();
     if (args.Length > 0) frame!.Save(Path.Combine(args[0], name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
 }
+if (args.Length>0)
+{
+    var menu=shell.Content;
+    var gallery=new StackPanel { Background=Avalonia.Media.Brush.Parse("#514075") };
+    for(int f=0;f<4;f++)
+    {
+        var row=new StackPanel { Orientation=Avalonia.Layout.Orientation.Horizontal };
+        for(int rank=1;rank<=Workshop.RankAt(f,100);rank++)
+            if (f!=3 || rank!=4) row.Children.Add(new ItemIcon { Item=Workshop.SourceId(f),Rank=rank,Width=72,Height=72 });
+        gallery.Children.Add(row);
+    }
+    shell.Height=288;
+    shell.Content=gallery;
+    Snapshot("generators");
+    shell.Height=740;
+    shell.Content=menu;
+}
 Snapshot("menu");
 ClickButton("DailyButton");
 Snapshot("daily");
@@ -405,23 +617,28 @@ Check(Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<Ma
 void ClickButton(string title)
 {
     var button = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<Button>()
-        .First(b => b.IsEffectivelyVisible && (b.Content?.ToString()?.StartsWith(title) == true || b.Name==title || Avalonia.Automation.AutomationProperties.GetName(b)==title));
+        .First(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled && (b.Content?.ToString()?.StartsWith(title) == true || b.Name==title || Avalonia.Automation.AutomationProperties.GetName(b)==title));
     var point = button.TranslatePoint(new Point(button.Bounds.Width/2,button.Bounds.Height/2),shell)!.Value;
     shell.MouseDown(point,MouseButton.Left);
     shell.MouseUp(point,MouseButton.Left);
 }
 var liveBoard=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<MagicBoard>().Single();
 var beforeSelection=liveBoard.TranslatePoint(default,shell);
-int gen=Enumerable.Range(0,Workshop.Count).First(i=>liveBoard.Game[i]==23);
+int gen=Enumerable.Range(0,Workshop.Count).First(i=>liveBoard.Game[i]==34);
 var location=liveBoard.TranslatePoint(new Point(50+100*(gen%7),50+100*(gen/7)),shell)!.Value;
 shell.MouseDown(location,MouseButton.Left);
 shell.MouseUp(location,MouseButton.Left);
 Snapshot("selected");
 Check(liveBoard.Selected==gen && beforeSelection==liveBoard.TranslatePoint(default,shell));
-foreach (var entry in new[]{("Special","special"),("Автообъединение","auto"),("Начать заново","reset"),("Коллекции","book"),("Склад","store"),("Ур.","levels"),("+","parent")})
+foreach (var entry in new[]{("Special","special"),("Cards","cards"),("Автообъединение","auto"),("Начать заново","reset"),("Коллекции","book"),("Склад","store"),("Ур.","levels"),("+","parent")})
 {
     ClickButton(entry.Item1);
     Snapshot(entry.Item2);
+    if (entry.Item1=="Cards")
+    {
+        ClickButton("JokerSlot");
+        Snapshot("joker-shop");
+    }
     ClickButton("Закрыть");
     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 }
@@ -466,7 +683,158 @@ var mergeFile=Path.GetTempFileName();
 try
 {
     new Workshop().Save(mergeFile);
-    var bytes=File.ReadAllBytes(mergeFile);
+    var matchPage=new CrystalsPage(mergeFile);
+    shell.Content=matchPage;
+    Snapshot("crystals");
+    ClickButton("Level");
+    Snapshot("crystal-levels");
+    Check(matchPage.FindControl<StackPanel>("Body")!.Children.Count==Crystals.LastLevel);
+    Check(Crystals.TargetAt(100)==525 && Crystals.RewardAt(100)==220);
+    ClickButton("Закрыть");
+    Pump(100);
+    ClickButton("Guide");
+    Snapshot("crystal-guide");
+    ClickButton("Закрыть");
+    Pump(100);
+    var crystalBoard=matchPage.FindControl<CrystalBoard>("Board")!;
+    ClickButton("Energy");
+    Snapshot("crystal-shop");
+    ClickButton("Купить");
+    Pump(120);
+    Check(crystalBoard.Game.Gems==245 && crystalBoard.Game.Energy==51);
+    ClickButton("Restart");
+    Snapshot("crystal-reset");
+    ClickButton("Закрыть");
+    Check(crystalBoard.Game.Gems==245);
+    Pump(10200);
+    Check(crystalBoard.HintPair!=null && crystalBoard.HintPair==crystalBoard.Game.FindMove());
+    Snapshot("crystal-hint");
+    var suggestion=crystalBoard.HintPair!.Value;
+    Point Center(int i)=>crystalBoard.TranslatePoint(new Point(i%8*100+50,i/8*100+50),shell)!.Value;
+    var press=Center(suggestion.A);
+    var release=Center(suggestion.B);
+    shell.MouseDown(press,MouseButton.Left);
+    shell.MouseUp(press,MouseButton.Left);
+    Check(crystalBoard.Selected==suggestion.A && crystalBoard.HintPair==null);
+    shell.MouseDown(press,MouseButton.Left);
+    shell.MouseMove(release);
+    shell.MouseUp(release,MouseButton.Left);
+    Check(crystalBoard.Busy && crystalBoard.Selected==-1);
+    Pump(730*crystalBoard.Game.Waves.Count+800);
+    new Workshop().Save(mergeFile);
+    matchPage=new CrystalsPage(mergeFile);
+    shell.Content=matchPage;
+    Pump(200);
+    crystalBoard=matchPage.FindControl<CrystalBoard>("Board")!;
+    ClickButton("Restart");
+    Pump(120);
+    ClickButton("Начать заново");
+    Pump(150);
+    Check(crystalBoard.Game.Level==1 && crystalBoard.Game.Gems==250);
+    ClickButton("Flower");
+    Pump(60);
+    var hit=crystalBoard.TranslatePoint(new Point(350,450),shell)!.Value;
+    shell.MouseDown(hit,MouseButton.Left);
+    shell.MouseUp(hit,MouseButton.Left);
+    Check(crystalBoard.Busy && crystalBoard.Game.Energy==49+crystalBoard.Game.BonusEnergy);
+    Pump(730*crystalBoard.Game.Waves.Count+800);
+    Check(!crystalBoard.Busy && Workshop.Load(mergeFile).Crystals.Progress>=9);
+    foreach(string effect in new[]{"Star","Prism"})
+    {
+        new Workshop().Save(mergeFile);
+        matchPage=new CrystalsPage(mergeFile);
+        shell.Content=matchPage;
+        Pump(180);
+        crystalBoard=matchPage.FindControl<CrystalBoard>("Board")!;
+        ClickButton(effect);
+        Pump(60);
+        var point=Center(35);
+        shell.MouseDown(point,MouseButton.Left);
+        shell.MouseUp(point,MouseButton.Left);
+        Check(crystalBoard.Busy);
+        Pump(210);
+        if(args.Length>0)
+        {
+            using var frame=shell.CaptureRenderedFrame();
+            frame!.Save(Path.Combine(args[0],effect+".png"),new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+        Pump(310);
+        if(args.Length>0)
+        {
+            using var frame=shell.CaptureRenderedFrame();
+            frame!.Save(Path.Combine(args[0],"meter-"+effect+".png"),new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+    }
+    OldBoard(mergeFile,TimeProvider.System);
+    var parentGame=Workshop.Load(mergeFile);
+    Check(parentGame.SetPassword("secret1"));
+    parentGame.Save(mergeFile);
+    var testPage=new MagicPage(mergeFile);
+    shell.Content=testPage;
+    Pump(200);
+    var field=testPage.FindControl<MagicBoard>("Board")!;
+    var warehouse=testPage.FindControl<GameButton>("Store")!;
+    var startPoint=field.TranslatePoint(new Point(50,350),shell)!.Value;
+    var endPoint=warehouse.TranslatePoint(new Point(22,22),shell)!.Value;
+    shell.MouseDown(startPoint,MouseButton.Left);
+    var dragLayer=testPage.FindControl<Canvas>("DragLayer")!;
+    shell.MouseMove(endPoint);
+    Snapshot("drag-to-storage");
+    var moving=(ItemIcon)dragLayer.Children.Single();
+    Check(!ToolTip.GetIsOpen(warehouse) && ToolTip.GetTip(warehouse)==null);
+    Check(moving.Item==2 && moving.Bounds.Width>0 && moving.Bounds.Contains(endPoint));
+    shell.MouseUp(endPoint,MouseButton.Left);
+    Check(dragLayer.Children.Count==0 && ToolTip.GetTip(warehouse)!=null);
+    Check(Workshop.Load(mergeFile).Stored(0)==2 && field.Game[21]==0);
+    Pump(1500);
+    ClickButton("+");
+    Snapshot("parent-workshop");
+    var sliders=Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<Slider>().ToArray();
+    Check(sliders.Length==2 && sliders[0].Maximum==300 && sliders[1].Maximum==1000);
+    sliders[0].Value=173;
+    sliders[1].Value=419;
+    Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<TextBox>().Single().Text="secret1";
+    ClickButton("Подтвердить");
+    var refill=Workshop.Load(mergeFile);
+    Check(refill.Gems==669 && refill.Energy==373);
+    ClickButton("+");
+    Pump(200);
+    Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<TextBox>().Single().Text="wrong";
+    ClickButton("Подтвердить");
+    Check(!testPage.FindControl<Border>("Shade")!.IsVisible && Workshop.Load(mergeFile).Gems==669);
+    Check(refill.Flasks.Pour(0,2));
+    refill.Save(mergeFile);
+    shell.Content=new FlasksPage(mergeFile);
+    Pump(200);
+    ClickButton("ParentButton");
+    Snapshot("parent-flasks");
+    Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<TextBox>().Single().Text="bad";
+    ClickButton("Подтвердить");
+    Pump(100);
+    Check(!Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<TextBox>().Any());
+    Check(Workshop.Load(mergeFile).Flasks.Gems==250);
+    ClickButton("ParentButton");
+    Pump(150);
+    Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<TextBox>().Single().Text="secret1";
+    ClickButton("Подтвердить");
+    Check(Workshop.Load(mergeFile).Flasks.Gems==350 && Workshop.Load(mergeFile).Flasks.Attempts==20);
+    var filled=OldBoard(mergeFile,TimeProvider.System);
+    for(int i=4;i<4+Workshop.Count;i++) if(filled[i]==0) filled[i]=2;
+    File.WriteAllBytes(mergeFile,filled);
+    var fullPage=new MagicPage(mergeFile);
+    shell.Content=fullPage;
+    Pump(200);
+    var fullBoard=fullPage.FindControl<MagicBoard>("Board")!;
+    var origin=fullBoard.TranslatePoint(new Point(50,150),shell)!.Value;
+    for(int n=0;n<2;n++)
+    {
+        shell.MouseDown(origin,MouseButton.Left);
+        shell.MouseUp(origin,MouseButton.Left);
+    }
+    Check(!fullPage.FindControl<Border>("Shade")!.IsVisible && fullBoard.Game.Energy==200);
+    Snapshot("no-space");
+    var bytes=OldBoard(mergeFile,TimeProvider.System);
+    BitConverter.GetBytes(7).CopyTo(bytes,83);
     BitConverter.GetBytes(10).CopyTo(bytes,91);
     new byte[]{3,14,4,15,3,3}.CopyTo(bytes,77);
     Array.Clear(bytes,152,3);
@@ -477,6 +845,9 @@ try
     var orders=page.FindControl<StackPanel>("Orders")!;
     bool Checked(int index) => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(orders.Children[index])
         .OfType<TextBlock>().Any(x=>x.Text?.Contains('✓')==true);
+    Check(orders.Children.Count==3 && orders.Parent is ScrollViewer);
+    Check(orders.Children.SelectMany(child=>Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(child))
+        .OfType<ItemIcon>().All(icon=>icon.Width==49 && icon.Height==49));
     Check(Checked(0) && !Checked(1) && !Checked(2));
     Check(Workshop.Load(mergeFile).PreviewMerge().LostOrders.SequenceEqual(new[]{1}));
     ClickButton("Автообъединение");
@@ -495,11 +866,13 @@ try
         .Single(b=>b.IsEffectivelyVisible && b.Symbol=="Подтвердить");
     Check(!confirm.IsEnabled);
     Check(saved.Collected(0)==0 && saved.Collected(2)==0);
-    foreach (int source in new[]{7,9})
-    {
-        int a=saved.Generate(source), b=saved.Generate(source);
-        Check(saved.Move(a,b));
-    }
+    // Upgraded generators can now produce different tiers. Supply exact pairs.
+    bytes=File.ReadAllBytes(mergeFile);
+    var empty=Enumerable.Range(0,Workshop.Count).Where(i=>saved[i]==0).Take(4).ToArray();
+    for(int k=0;k<4;k++) bytes[4+empty[k]]=(byte)(k<2 ? 2 : 13);
+    File.WriteAllBytes(mergeFile,bytes);
+    saved=Workshop.Load(mergeFile);
+    Check(saved.Move(empty[0],empty[1]) && saved.Move(empty[2],empty[3]));
     Check(saved.Ready(0) && !saved.Ready(2) && saved.Collected(2)==1);
     Check(saved.Complete(0));
 
@@ -647,6 +1020,11 @@ Check(holdWorked);
 
 
 Console.WriteLine("Workshop checks passed");
+
+sealed class AlwaysClone : Random
+{
+    public override int Next(int maxValue) => 0;
+}
 
 sealed class ManualTime : TimeProvider
 {

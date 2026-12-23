@@ -91,6 +91,13 @@ public sealed class Flasks
         return gain>0;
     }
 
+    internal void AddResources(int attempts,int gems)
+    {
+        Recover();
+        Attempts=Math.Min(MaxAttempts,Attempts+attempts);
+        Gems+=gems;
+    }
+
     public bool BuyAttempt()
     {
         Recover();
@@ -126,6 +133,7 @@ public sealed class Flasks
     {
         Recover();
         if (Won || Attempts==0 || !Active) return false;
+        purchased |= visible;
         ResetLayout();
         return true;
     }
@@ -261,6 +269,7 @@ public sealed class Flasks
     {
         if (!CanUndo || Gems<UndoCost || undo is not {} step) return false;
         Transfer(step.To,step.From,step.Amount);
+        purchased |= visible;
         visible=step.Seen;
         undo=null;
         Moves--;

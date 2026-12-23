@@ -79,6 +79,7 @@ namespace AlisGames.Navigation
         /// </summary>
         public static void RegisterDefaults()
         {
+            Register(ApplicationPage.Crystals, _ => new CrystalsPage());
             Register(ApplicationPage.Flasks, _ => new FlasksPage());
             Register(ApplicationPage.Pairs, _ => new PairsPage());
             Register(ApplicationPage.Magic, _ => new MagicPage());

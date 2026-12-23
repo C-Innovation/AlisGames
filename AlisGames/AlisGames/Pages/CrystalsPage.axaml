@@ -1,0 +1,70 @@
+<local:BasePage xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:AlisGames" x:Class="AlisGames.CrystalsPage">
+ <UserControl.Styles>
+  <Style Selector="Button">
+   <Setter Property="Background" Value="#494174"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="CornerRadius" Value="14"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Padding" Value="10,8"/>
+  </Style>
+  <Style Selector="TextBlock">
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+ </UserControl.Styles>
+ <Grid>
+  <Grid.Background>
+   <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Color="#442459" Offset="0"/>
+    <GradientStop Color="#171736" Offset=".55"/>
+    <GradientStop Color="#243B59" Offset="1"/>
+   </LinearGradientBrush>
+  </Grid.Background>
+  <Grid x:Name="Surface" Margin="8" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="7">
+   <Viewbox StretchDirection="DownOnly">
+    <StackPanel Orientation="Horizontal" Spacing="7">
+     <local:GameButton Symbol="Главное меню" Click="Home"/>
+     <Button x:Name="Stars" Foreground="#FFC0FA" Click="Trade"/>
+     <TextBlock x:Name="Wallet" Foreground="#86E7FF" FontSize="17" FontWeight="Bold"/>
+     <Button x:Name="Energy" Click="BuyEnergy" Foreground="#FFE190" FontSize="17" FontWeight="Bold" Padding="7,6" ToolTip.Tip="Купить энергию"/>
+     <Button Content="+" Click="Refill" Background="#177A71" FontSize="18" FontWeight="Bold"/>
+     <local:GameButton Symbol="Начать заново" Click="Reset" x:Name="Restart" ToolTip.Tip="Начать с первого уровня"/>
+     <local:GameButton x:Name="Audio" Click="Toggle"/>
+    </StackPanel>
+   </Viewbox>
+   <Grid Grid.Row="1" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="6" MaxWidth="620">
+    <Button x:Name="Level" Click="Levels" FontSize="17" FontWeight="Bold" Foreground="#FFDE8B"
+            Background="#49376F" Padding="11,6" AutomationProperties.Name="Награды уровней"/>
+    <TextBlock Grid.Column="1" x:Name="Total" FontSize="16" FontWeight="Bold"/>
+    <local:CrystalMeter x:Name="Meter" Grid.Row="1" Grid.ColumnSpan="2" Height="22" IsHitTestVisible="False"/>
+   </Grid>
+   <Viewbox Grid.Row="2">
+    <local:CrystalBoard Width="800" Height="1000" x:Name="Board"/>
+   </Viewbox>
+   <Grid Grid.Row="3" ColumnDefinitions="*,Auto" MaxWidth="600" ColumnSpacing="6">
+    <TextBlock x:Name="Hint" Height="46" FontSize="14" TextAlignment="Center" TextWrapping="Wrap"/>
+    <Button Grid.Column="1" Click="Help" x:Name="Guide" Content="?" FontWeight="Bold" Width="40" Height="40"/>
+   </Grid>
+   <Viewbox Grid.Row="4" StretchDirection="DownOnly">
+    <StackPanel x:Name="Tools" Orientation="Horizontal" Spacing="7"/>
+   </Viewbox>
+  </Grid>
+  <local:Celebration x:Name="Notice" IsHitTestVisible="False"/>
+  <Border x:Name="Shade" Background="#C2110D29" IsVisible="False" Padding="12">
+   <Border VerticalAlignment="Center" MaxWidth="420" Background="#362959" BorderBrush="#977BDD"
+           BorderThickness="2" CornerRadius="22" Padding="16">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
+      <Grid ColumnDefinitions="*,Auto">
+       <TextBlock x:Name="Title" FontSize="20" Foreground="#FFDC8A" FontWeight="Bold" TextWrapping="Wrap"/>
+       <local:GameButton Grid.Column="1" Symbol="Закрыть" x:Name="Cancel" Click="Close"/>
+      </Grid>
+      <ContentControl x:Name="Legend" Grid.Row="1" HorizontalContentAlignment="Stretch" IsVisible="False"/>
+      <ScrollViewer Grid.Row="2" x:Name="Scroll">
+       <StackPanel x:Name="Body" Spacing="10"/>
+      </ScrollViewer>
+    </Grid>
+   </Border>
+  </Border>
+ </Grid>
+</local:BasePage>

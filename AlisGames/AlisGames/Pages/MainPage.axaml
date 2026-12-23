@@ -79,6 +79,21 @@
         </StackPanel>
        </Border>
       </Viewbox>
+      <Viewbox x:Name="CrystalTile" StretchDirection="DownOnly">
+       <Border Width="390" CornerRadius="32" BorderBrush="#FF96DF" BorderThickness="2" Padding="22">
+        <Border.Background>
+         <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Color="#973D8D" Offset="0"/><GradientStop Color="#302260" Offset="1"/>
+         </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="14">
+         <local:CrystalCover Width="340" Height="176"/>
+         <TextBlock Text="3 в ряд: Кристаллы" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
+         <TextBlock Text="Собирайте цепочки и создавайте чудеса" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
+         <Button x:Name="PlayCrystals" Classes="play" Click="OpenCrystals" Content="Играть"/>
+        </StackPanel>
+       </Border>
+      </Viewbox>
      </StackPanel>
     </StackPanel>
    </ScrollViewer>

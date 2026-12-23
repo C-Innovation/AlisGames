@@ -15,6 +15,7 @@ public sealed class MagicArt : Control
 {
     private static readonly IBrush Gold = Brush.Parse("#FFDB76"), Ink = Brush.Parse("#211638"),
         Teal = Brush.Parse("#00796D");
+    private static readonly Geometry Diamond = Geometry.Parse("M50 16 L75 50 50 84 25 50 Z");
     private static readonly Pen Outline = new(Ink, 2);
     private static readonly Geometry Star = Geometry.Parse("M0,-12 Q2,-2 10,0 Q2,2 0,12 Q-2,2 -10,0 Q-2,-2 0,-12Z");
     private static readonly FormattedText[] Labels = Enumerable.Range(0,11).Select(i =>
@@ -52,13 +53,27 @@ public sealed class MagicArt : Control
 
     internal static void Draw(DrawingContext c, int id, bool badge = true, int rank = 0)
     {
+        if (id==Workshop.Joker)
+        {
+            c.DrawRectangle(Gold,Outline,new Rect(16,4,68,92),10,10);
+            c.DrawRectangle(Brushes.Indigo,null,new Rect(21,9,58,82),7,7);
+            c.DrawGeometry(Brushes.Orchid,new Pen(Gold,3),Diamond);
+            using var center=c.PushTransform(Matrix.CreateScale(1.5,1.5)*Matrix.CreateTranslation(50,50));
+            c.DrawGeometry(Brushes.White,null,Star);
+            return;
+        }
         int f = Workshop.Family(id), tier = Workshop.Tier(id);
-        int index = id > 44 ? tier+10 : tier, row = index/4, col = index%4;
-        var sheet = Sheets[f].Value;
-        double sx = sheet.Size.Width/360, sy = sheet.Size.Height/360;
-        int top = Rows[f][row], bottom = Rows[f][row+1];
-        var source = new Rect((col*90+1)*sx,(top+1)*sy,88*sx,(bottom-top-2)*sy);
-        c.DrawImage(sheet,source,new Rect(3,2,94,94));
+        if (rank>0 && Workshop.Source(id))
+            GeneratorArt.Draw(c,f,rank);
+        else
+        {
+            int index = id > 44 ? tier+10 : tier, row = index/4, col = index%4;
+            var sheet = Sheets[f].Value;
+            double sx = sheet.Size.Width/360, sy = sheet.Size.Height/360;
+            int top = Rows[f][row], bottom = Rows[f][row+1];
+            var source = new Rect((col*90+1)*sx,(top+1)*sy,88*sx,(bottom-top-2)*sy);
+            c.DrawImage(sheet,source,new Rect(3,2,94,94));
+        }
         if (!badge) return;
         void Tag(int value, int x, int y, IBrush bg)
         {
@@ -66,7 +81,7 @@ public sealed class MagicArt : Control
             c.DrawEllipse(bg,Outline,new Point(x,y),16,16);
             c.DrawText(label,new Point(x-label.Width/2,y-label.Height/2));
         }
-        if (rank>0) Tag(rank,18,18,Teal);
+        if (rank>0) Tag(rank,18,18,rank==1 ? Teal : Ink);
         Tag(tier,81,80,tier==0 ? Teal : Ink);
     }
 }

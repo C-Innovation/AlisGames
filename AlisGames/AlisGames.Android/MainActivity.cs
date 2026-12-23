@@ -36,7 +36,8 @@ public class MainActivity : AvaloniaMainActivity
         pool = new SoundPool.Builder()!.SetMaxStreams(5)!.SetAudioAttributes(attributes)!.Build();
         if (pool == null) return;
         var sounds = new System.Collections.Generic.Dictionary<string,int>();
-        foreach (string key in new[] { "spawn", "merge", "order", "pour1", "pour2", "pour3", "pour4" })
+        foreach (string key in new[] { "spawn", "merge", "order", "pour1", "pour2", "pour3", "pour4",
+            "crystalMatch","crystalCascade","crystalFlower","crystalStar","crystalPrism","crystalWin" })
         {
             try { sounds[key] = pool.Load(GameAudio.FileFor(key), 1); }
             catch (System.Exception ex) when (ex is System.IO.IOException or System.UnauthorizedAccessException) { }

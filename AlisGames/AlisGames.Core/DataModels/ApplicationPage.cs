@@ -22,5 +22,6 @@ namespace AlisGames.Core
         Magic = 2,
         Pairs = 3,
         Flasks = 4,
+        Crystals = 5,
     }
 }
