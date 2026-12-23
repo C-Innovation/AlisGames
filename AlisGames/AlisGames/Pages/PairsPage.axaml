@@ -1,0 +1,35 @@
+<local:BasePage xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:AlisGames" x:Class="AlisGames.PairsPage">
+ <Grid Background="#1E193C" RowDefinitions="Auto,*,Auto" Margin="0">
+  <Grid Margin="10" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+   <local:GameButton Symbol="Главное меню" Click="Home"/>
+   <Viewbox Grid.Column="1" StretchDirection="DownOnly"><TextBlock Text="Найди пару" FontWeight="Bold" Foreground="#FFDF99" FontSize="24"/></Viewbox>
+   <local:GameButton Grid.Column="4" x:Name="Audio" Click="ToggleSound"/>
+   <local:GameButton Grid.Column="2" Symbol="Сложность" Click="Choose"/>
+   <local:GameButton Grid.Column="3" Symbol="Начать заново" Click="Replay" x:Name="Again"/>
+  </Grid>
+  <Viewbox Grid.Row="1" Margin="8" x:Name="Table" StretchDirection="DownOnly">
+   <UniformGrid x:Name="Deck"/>
+  </Viewbox>
+  <Viewbox Grid.Row="2" Margin="10,6,10,14" StretchDirection="DownOnly">
+   <TextBlock x:Name="Score" FontSize="17" Foreground="#B2F6EC"/>
+  </Viewbox>
+  <Border x:Name="Panel" Grid.Row="1" Grid.RowSpan="2" Background="#DB1E193C">
+   <Viewbox StretchDirection="DownOnly" Margin="16">
+    <StackPanel Width="320" Spacing="12">
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6" Margin="0,12">
+      <local:CardArt Item="31" Width="88" Height="108" RenderTransform="rotate(-10deg)"/>
+      <local:CardArt Width="88" Height="108"/>
+      <local:CardArt Item="31" Width="88" Height="108" RenderTransform="rotate(10deg)"/>
+     </StackPanel>
+     <TextBlock x:Name="Title" HorizontalAlignment="Center" FontSize="22" FontWeight="Bold" Foreground="White"/>
+     <TextBlock x:Name="Details" TextWrapping="Wrap" TextAlignment="Center" Foreground="#C6BCE8" FontSize="16"/>
+     <StackPanel x:Name="Options" Spacing="10"/>
+     <local:GameButton Symbol="Закрыть" x:Name="Resume" Click="Continue" HorizontalAlignment="Center"/>
+    </StackPanel>
+   </Viewbox>
+  </Border>
+  <TextBlock Grid.Row="2" x:Name="Warning" Foreground="#FFB3B3" Background="#201837" HorizontalAlignment="Center"/>
+  <local:Celebration Grid.RowSpan="3" x:Name="Confetti" IsHitTestVisible="False"/>
+ </Grid>
+</local:BasePage>

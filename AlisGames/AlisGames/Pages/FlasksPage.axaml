@@ -1,0 +1,97 @@
+<local:BasePage xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:AlisGames" x:Class="AlisGames.FlasksPage">
+ <UserControl.Styles>
+  <Style Selector="Button">
+   <Setter Property="Background" Value="#424474"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="CornerRadius" Value="14"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Padding" Value="10,8"/>
+  </Style>
+  <Style Selector="Button:disabled"><Setter Property="Opacity" Value="0.56"/></Style>
+  <Style Selector="TextBlock">
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+ </UserControl.Styles>
+ <Grid>
+  <Grid.Background>
+   <LinearGradientBrush StartPoint="0%,0%" EndPoint="65%,100%">
+    <GradientStop Color="#2F255F" Offset="0"/>
+    <GradientStop Color="#152849" Offset=".58"/>
+    <GradientStop Color="#151431" Offset="1"/>
+   </LinearGradientBrush>
+  </Grid.Background>
+  <Grid x:Name="Surface" Margin="8" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="8">
+   <Viewbox StretchDirection="DownOnly">
+    <StackPanel Spacing="6" Orientation="Horizontal">
+     <local:GameButton Symbol="Главное меню" Click="Home"/>
+     <TextBlock x:Name="Balance" FontSize="17" FontWeight="Bold" Foreground="#8CEAFF" Margin="5,0"/>
+     <Button x:Name="Stars" Foreground="#FFBEF5" Click="Trade"/>
+     <Button x:Name="Lives" Foreground="#FFD596" Click="BuyLife"/>
+     <local:GameButton x:Name="Audio" Click="ToggleSound"/>
+    </StackPanel>
+   </Viewbox>
+   <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" MaxWidth="650">
+    <Button x:Name="Numbers" Click="ToggleLabels" Width="48" AutomationProperties.Name="Номера цветов"><TextBlock Text="123" FontWeight="Bold"/></Button>
+    <Button Grid.Column="1" x:Name="Levels" Click="ChooseLevel" Background="#35406D" Margin="5,0" Padding="5,3" HorizontalAlignment="Stretch" ToolTip.Tip="Выбор уровня и рекорды" AutomationProperties.Name="Выбор уровня">
+    <Viewbox StretchDirection="DownOnly">
+     <StackPanel>
+      <TextBlock x:Name="Title" FontSize="23" FontWeight="Bold" Foreground="#FFDD94" HorizontalAlignment="Center"/>
+      <TextBlock x:Name="Stats" Foreground="#B7CDD9" HorizontalAlignment="Center"/>
+     </StackPanel>
+    </Viewbox>
+    </Button>
+    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+     <local:GameButton Symbol="Начать заново" Click="Replay" ToolTip.Tip="Переиграть уровень"/>
+     <Button x:Name="NewGameButton" Click="NewGame" Background="#8E4066" Height="44" Padding="10,4"
+             ToolTip.Tip="Новая игра с первого уровня" AutomationProperties.Name="Новая игра">
+      <TextBlock Text="↺ 1" FontWeight="Bold" FontSize="17"/>
+     </Button>
+    </StackPanel>
+   </Grid>
+   <local:TubeArt x:Name="Board" Grid.Row="2"/>
+   <TextBlock Grid.Row="3" x:Name="Hint" TextWrapping="Wrap" Height="46" TextAlignment="Center" FontSize="14" Foreground="#E2DDFF"/>
+   <Viewbox Grid.Row="4" StretchDirection="DownOnly">
+    <StackPanel Spacing="7" Orientation="Horizontal">
+     <Button x:Name="Reveal" Click="ShowColors" Background="#504881" Width="119">
+      <StackPanel Spacing="3">
+       <TextBlock Text="Показать" HorizontalAlignment="Center" FontWeight="Bold"/>
+       <TextBlock Text="?   ◆ 50" HorizontalAlignment="Center" Foreground="#B0ECFF"/>
+      </StackPanel>
+     </Button>
+     <Button x:Name="Undo" Click="TakeBack" Background="#8E4066" Width="116">
+      <StackPanel Spacing="3">
+       <TextBlock Text="Забрать" HorizontalAlignment="Center" FontWeight="Bold"/>
+       <TextBlock Text="↶   ◆ 10" HorizontalAlignment="Center" Foreground="#C0EDFF"/>
+      </StackPanel>
+     </Button>
+     <Button x:Name="Extra" Click="AddTube" Background="#226D71" Width="135">
+      <StackPanel Spacing="3">
+       <TextBlock Text="Пустая колба" HorizontalAlignment="Center" FontWeight="Bold"/>
+       <TextBlock x:Name="ExtraPrice" HorizontalAlignment="Center" Foreground="#CDFAEC"/>
+      </StackPanel>
+     </Button>
+    </StackPanel>
+   </Viewbox>
+  </Grid>
+  <Border x:Name="Shade" Background="#C513102A" Padding="14" IsVisible="False">
+   <Border VerticalAlignment="Center" Background="#352B59" BorderBrush="#967DD4" BorderThickness="2" CornerRadius="22" Padding="16" MaxWidth="410">
+    <ScrollViewer x:Name="DialogScroll">
+     <StackPanel Spacing="16">
+      <Grid ColumnDefinitions="*,Auto">
+       <TextBlock x:Name="Heading" TextWrapping="Wrap" FontWeight="Bold" FontSize="21" Foreground="#FFDB89"/>
+       <local:GameButton x:Name="Cancel" Grid.Column="1" Symbol="Закрыть" Click="Close"/>
+      </Grid>
+      <TextBlock x:Name="Description" TextWrapping="Wrap" FontSize="16"/>
+      <Button x:Name="VictoryLevels" Click="ChooseLevel" Content="▦   Выбрать уровень" HorizontalAlignment="Stretch" IsVisible="False"/>
+      <StackPanel x:Name="LevelList" Spacing="6" IsVisible="False"/>
+      <Button x:Name="NewAfterWin" Click="NewGame" IsVisible="False" Background="#8E4066" Content="Новая игра с 1-го уровня" HorizontalAlignment="Stretch"/>
+      <Button x:Name="Accept" Background="#126C6E" HorizontalAlignment="Stretch" FontWeight="Bold" Click="Confirm"/>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Border>
+  <local:Celebration x:Name="Confetti" IsHitTestVisible="False"/>
+ </Grid>
+</local:BasePage>
