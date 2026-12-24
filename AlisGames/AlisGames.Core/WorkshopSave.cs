@@ -39,6 +39,13 @@ public sealed partial class Workshop
         return true;
     }
 
+    public bool RefillTriples(string password,int attempts,int gems)
+    {
+        if(attempts is <0 or >AttemptGame.MaxAttempts || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
+        Triples.AddResources(attempts,gems);
+        return true;
+    }
+
     public bool RefillFlasks(string password,int attempts,int gems)
     {
         if (attempts is <0 or >Flasks.MaxAttempts || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
@@ -51,7 +58,7 @@ public sealed partial class Workshop
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         using (var w = new BinaryWriter(File.Create(path + ".tmp")))
         {
-            w.Write(10);
+            w.Write(triples==null ? 12 : 14);
             w.Write(cells);
             w.Write(storage);
             w.Write(orders,0,6);
@@ -67,7 +74,7 @@ public sealed partial class Workshop
             foreach (long at in readyAt) w.Write(at);
             w.Write(third,0,3);
             w.Write(energyMask,0,3);
-            Profile.Write(w);
+            Profile.Write(w,triples!=null);
             Flasks.Write(w);
             Crystals.Write(w);
             // Append the new fields after the v7 board so older layouts remain readable.
@@ -77,6 +84,7 @@ public sealed partial class Workshop
             w.Write(Jokers);
             for (int i=0; i<Count; i++)
                 if (IsClone(i)) w.Write(expires[i]);
+            triples?.Write(w);
             w.Write(salt);
             w.Write(digest);
         }
@@ -113,7 +121,8 @@ public sealed partial class Workshop
                   version == 4 && stream.Length is 158 or 206 ||
                   version == 5 && (stream.Length - GameProfile.Size) is 158 or 206 ||
                   version == 6 && stream.Length is >= 250 and <= 768 ||
-                  version is 7 or 8 or 9 or 10 && stream.Length is >= 650 and <= 3072)) throw new InvalidDataException();
+                  version is 7 or 8 or 9 or 10 or 11 or 12 && stream.Length is >= 650 and <= 3072 ||
+                  version is 13 or 14 && stream.Length is >= 650 and <= 6000)) throw new InvalidDataException();
             stream.ReadExactly(g.cells);
             stream.ReadExactly(g.storage);
             stream.ReadExactly(g.orders.AsSpan(0,6));
@@ -155,9 +164,9 @@ public sealed partial class Workshop
                 // Stable rewards until the first move saves the migrated version.
                 for (int i=0; i<3; i++) g.energyMask[i]=(byte)((g.orders[2*i]+g.orders[2*i+1])%4);
             }
-            if (version >= 5) g.Profile.Read(r,version>=10);
+            if (version >= 5) g.Profile.Read(r,version);
             if (version >= 6) g.Flasks.Read(r,version);
-            if (version>=10) g.Crystals.Read(r);
+            if (version>=10) g.Crystals.Read(r,version);
             if (version < 6 && !g.Profile.WorkshopStarted && g.Gems==0) g.Gems=250;
             if (version >= 8)
             {
@@ -170,6 +179,7 @@ public sealed partial class Workshop
                 for (int i=0; i<Count; i++)
                     if (g.IsClone(i)) g.expires[i]=r.ReadInt64();
             }
+            if(version>=13) g.Triples.Read(r,version);
             if (stream.Length-stream.Position is not (0 or 48)) throw new InvalidDataException();
             if (stream.Position < stream.Length)
             {

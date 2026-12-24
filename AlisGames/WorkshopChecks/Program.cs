@@ -42,7 +42,7 @@ for (int level=0;level<3;level++)
 static byte[] LegacyPrefix(string path)
 {
     var bytes=File.ReadAllBytes(path);
-    return bytes[..208].Concat(bytes[210..^(8+105)]).ToArray();
+    return bytes[..208].Concat(bytes[210..^(8+Crystals.SaveSize)]).ToArray();
 }
 static byte[] OldBoard(string path, TimeProvider time)
 {
@@ -63,6 +63,44 @@ static byte[] OldBoard(string path, TimeProvider time)
 }
 
 var crystalTime=new ManualTime();
+var tripleTime=new ManualTime();
+var dailyTriples=new GameProfile(tripleTime);
+var tripleCampaign=new Triples(dailyTriples,tripleTime,new Random(421));
+bool seventh=false;
+for(int level=1;level<=100;level++)
+{
+    int initial=tripleCampaign.Gems;
+    var positions=Enumerable.Range(0,tripleCampaign.Count).Select(tripleCampaign.Position).ToArray();
+    // Each half-step change starts a new layer.
+    for(int first=0;first<positions.Length;)
+    {
+        int end=first+1;
+        while(end<positions.Length && positions[end].X%2==positions[first].X%2) end++;
+        var layer=positions[first..end].ToHashSet();
+        foreach(var p in layer)
+            Check(layer.Contains(new(12-p.X,p.Y)) && layer.Contains(new(p.X,12-p.Y)));
+        first=end;
+    }
+    Check(tripleCampaign.Count==Triples.SizeAt(level) && tripleCampaign.Reward==Triples.RewardAt(level));
+    Check(tripleCampaign.Level==level && tripleCampaign.Attempts==20);
+    for(int i=tripleCampaign.Count-1;i>=0;i--)
+    {
+        int prior=tripleCampaign.Row.Length;
+        Check(tripleCampaign.Pick(i) && !tripleCampaign.Full && tripleCampaign.Attempts==19);
+        if(prior==6) { seventh=true; Check(tripleCampaign.Row.Length==4); }
+        if(tripleCampaign.Match.Length==3) Check(!tripleCampaign.Undo());
+        var row=tripleCampaign.Row.Select(tripleCampaign.Face).ToArray();
+        Check(row.All(face=>Array.LastIndexOf(row,face)-Array.IndexOf(row,face)<=1));
+    }
+    Check(tripleCampaign.Won && tripleCampaign.Gems==initial+tripleCampaign.Reward);
+    if(level==1) Check(dailyTriples.Stars==3 && dailyTriples.Progress(DailyGoal.Triples)==6);
+    if(level==2) Check(dailyTriples.Stars==5 && dailyTriples.Earned==5);
+    tripleTime.Seconds+=3600;
+    Check(tripleCampaign.Recover() && tripleCampaign.Next()==(level<100));
+}
+Check(seventh);
+Console.WriteLine("100 triple layouts passed");
+
 var crystalProfile=new GameProfile(crystalTime);
 var campaign3=new Crystals(crystalProfile,crystalTime,new Random(37));
 Check(!campaign3.Play(7,8) && !campaign3.Play(0,0) && campaign3.Energy==50 && campaign3.Gems==250);
@@ -70,18 +108,25 @@ var formed=new HashSet<CrystalPower>();
 for(int level=1;level<=100;level++)
 {
     int balance=campaign3.Gems;
+    Check(campaign3.GoalCount==Crystals.GoalCountAt(level));
+    if(level==20)
+        for(int n=0;n<3;n++) Check(Crystals.GoalColor(level,n)==n+1 && Crystals.GoalAmount(level,n)==23-5*n);
+    bool cyan=false,shield=false;
     while(!campaign3.Won)
     {
         if(campaign3.Energy==0) { crystalTime.Seconds+=15000; campaign3.Recover(); }
         var move=campaign3.FindMove()!.Value;
         int power=campaign3.Energy;
         Check(campaign3.Play(move.A,move.B) && campaign3.Energy==power-1+campaign3.BonusEnergy);
+        cyan|=Enumerable.Range(0,80).Any(i=>Crystals.Color(campaign3[i])==6);
+        shield|=Enumerable.Range(0,80).Any(i=>Crystals.Shielded(campaign3[i]));
         foreach(var wave in campaign3.Waves)
             for(int i=0;i<Crystals.Count;i++)
                 if(wave.Cleared[i]!=wave.Before[i] && wave.Cleared[i]!=0)
                     formed.Add(Crystals.Power(wave.Cleared[i]));
     }
-    Check(campaign3.Gems==balance+campaign3.Reward+campaign3.Bonus && !campaign3.Play(0,0,CrystalPower.Prism));
+    Check(cyan==(level>=5) && shield==(level>=15) && campaign3.ColorsDone && campaign3.ShieldsRemoved>=campaign3.ShieldTarget);
+    Check(campaign3.Gems==balance+campaign3.Reward+campaign3.Bonus && campaign3.BuyPower(CrystalPower.Prism)<0);
     Check(campaign3.Reward%10==0 && campaign3.MaxEnergy==50+5*(level-1));
     int beforeLevel=campaign3.Energy;
     var kept=Enumerable.Range(0,80).Select(i=>campaign3[i]).ToArray();
@@ -92,7 +137,7 @@ for(int level=1;level<=100;level++)
 Check(formed.Count==3);
 campaign3.ReplayFinal();
 Check(!campaign3.Won && campaign3.Level==100 && campaign3.Progress==0);
-Check(Enum.GetValues<DailyGoal>().Sum(GameProfile.Prize)==15);
+Check(Enum.GetValues<DailyGoal>().Sum(GameProfile.Prize)==20);
 Console.WriteLine("100 crystal levels passed");
 var clock = new ManualTime();
 var freshGame = new Workshop(rng,clock);
@@ -102,6 +147,24 @@ Check(Enumerable.Range(0,freshGame.Length(0)).All(j=>Workshop.Family(freshGame.R
 var file = Path.GetTempFileName();
 try
 {
+    // Convert a live 18-card session into the v13 level 2 layout (no count or daily counters).
+    var oldCards=new Workshop(time:clock);
+    Check(oldCards.Triples.Pick(17));
+    oldCards.Save(file);
+    var bytes14=File.ReadAllBytes(file);
+    int countOffset=bytes14.Length-18*6-4;
+    BitConverter.GetBytes(2).CopyTo(bytes14,countOffset-30);
+    var bytes13=bytes14[..210].Concat(bytes14[212..countOffset]).Concat(bytes14[(countOffset+4)..]).ToArray();
+    BitConverter.GetBytes(13).CopyTo(bytes13,0);
+    File.WriteAllBytes(file,bytes13);
+    var migratedCards=Workshop.Load(file,clock);
+    Check(migratedCards.Triples.Level==2 && migratedCards.Triples.Count==18 && migratedCards.Triples.Row.Single()==17);
+    migratedCards.Save(file);
+    var resumedCards=Workshop.Load(file,clock);
+    for(int i=16;i>=0;i--) Check(resumedCards.Triples.Pick(i));
+    Check(resumedCards.Triples.Next() && resumedCards.Triples.Count==Triples.SizeAt(3));
+    Check(resumedCards.Profile.Stars==3 && resumedCards.Profile.Progress(DailyGoal.Triples)==6);
+
     // Advance wall time with no dispatcher ticks. Compare resuming a suspended
     // session with a fresh load from exactly the same saved state.
     var dailyAccount=new Workshop(time:clock);
@@ -109,7 +172,7 @@ try
     {
         var puzzle=dailyAccount.Crystals;
         if(puzzle.Won) Check(puzzle.Next());
-        if(dailyAccount.Profile.Progress(DailyGoal.Powers)<3) Check(puzzle.Play(35,35,CrystalPower.Flower));
+        if(dailyAccount.Profile.Progress(DailyGoal.Powers)<3) { int chosen=puzzle.BuyPower(CrystalPower.Flower); Check(puzzle.Play(chosen,chosen)); }
         else
         {
             var hint=puzzle.FindMove()!.Value;
@@ -128,7 +191,15 @@ try
     Check(Workshop.Load(file,clock).Crystals.Level==1 && Workshop.Load(file,clock).Profile.Stars==5);
     var account=new Workshop(time:clock);
     var crystalGame=account.Crystals;
-    Check(crystalGame.Play(35,35,CrystalPower.Flower) && crystalGame.Waves[0].Cleared.Count(x=>x==0)==9);
+    var beforePower=Enumerable.Range(0,80).Select(i=>crystalGame[i]).ToArray();
+    int flower=crystalGame.BuyPower(CrystalPower.Flower);
+    Check(crystalGame.Energy==50 && crystalGame.Progress==0 && crystalGame.Gems==225);
+    Check(Crystals.Color(crystalGame[flower])==beforePower[flower] && Crystals.Power(crystalGame[flower])==CrystalPower.Flower);
+    Check(Enumerable.Range(0,80).Count(i=>beforePower[i]!=crystalGame[i])==1);
+    account.Save(file);
+    Check(Workshop.Load(file,clock).Crystals[flower]==crystalGame[flower]);
+    int area=(flower%8 is 0 or 7 ? 2 : 3)*(flower/8 is 0 or 9 ? 2 : 3);
+    Check(crystalGame.Play(flower,flower) && crystalGame.Waves[0].Cleared.Count(x=>x==0)==area);
     Check(crystalGame.Gems==225+(crystalGame.Won ? crystalGame.Reward+crystalGame.Bonus : 0) && crystalGame.Energy==49+crystalGame.BonusEnergy);
     clock.Seconds=299;
     account.Save(file);
@@ -144,11 +215,54 @@ try
     foreach(var kind in new[]{CrystalPower.Star,CrystalPower.Prism})
     {
         var isolated=new Workshop(time:clock).Crystals;
-        int color=Crystals.Color(isolated[35]);
+        int chosen=isolated.BuyPower(kind);
+        int color=Crystals.Color(isolated[chosen]);
         int expected=kind==CrystalPower.Star ? 17 : Enumerable.Range(0,80).Count(i=>Crystals.Color(isolated[i])==color);
-        Check(isolated.Play(35,35,kind) && isolated.Waves[0].Cleared.Count(x=>x==0)==expected);
+        Check(isolated.Play(chosen,chosen) && isolated.Waves[0].Cleared.Count(x=>x==0)==expected);
         Check(isolated.Gems==250-Crystals.Price(kind)+(isolated.Won ? isolated.Reward+isolated.Bonus : 0));
     }
+    // Put a protected trio on the top row, directly above a star.
+    new Workshop(time:clock).Save(file);
+    var puzzleData=File.ReadAllBytes(file);
+    int start3=puzzleData.Length-8-Crystals.SaveSize;
+    BitConverter.GetBytes(20).CopyTo(puzzleData,start3);
+    int gridStart=start3+25;
+    Array.Fill(puzzleData,(byte)41,gridStart,3);
+    puzzleData[gridStart+9]+=20;
+    File.WriteAllBytes(file,puzzleData);
+    var locked=Workshop.Load(file,clock);
+    Check(locked.Crystals.GoalCount==3 && !locked.Crystals.Play(0,0));
+    var initialShieldBoard=Enumerable.Range(0,80).Select(i=>locked.Crystals[i]).ToArray();
+    int shieldEnergy=locked.Crystals.Energy;
+    Check(!locked.Crystals.Play(0,8) && !locked.Crystals.Play(8,0));
+    Check(locked.Crystals.Energy==shieldEnergy && locked.Crystals.ShieldsRemoved==0);
+    Check(Enumerable.Range(0,80).All(i=>initialShieldBoard[i]==locked.Crystals[i]));
+    Check(locked.Crystals.Play(9,9));
+    var hitRow=locked.Crystals.Waves[0].Cleared;
+    Check(hitRow[0]==41 && hitRow[1]==0 && hitRow[2]==41);
+    locked.Save(file);
+    var loaded3=Workshop.Load(file,clock).Crystals;
+    Check(loaded3.ShieldsRemoved==locked.Crystals.ShieldsRemoved && loaded3.ShieldsRemoved>=1);
+    Check(Enumerable.Range(1,6).All(c=>loaded3.Collected(c)==locked.Crystals.Collected(c)));
+    Check(Enumerable.Range(0,80).All(i=>loaded3[i]==locked.Crystals[i]));
+    BitConverter.GetBytes(Crystals.TargetAt(20)).CopyTo(puzzleData,start3+4);
+    File.WriteAllBytes(file,puzzleData);
+    Check(!Workshop.Load(file,clock).Crystals.Won);
+    var shieldData=(byte[])puzzleData.Clone();
+    BitConverter.GetBytes(15).CopyTo(shieldData,start3);
+    File.WriteAllBytes(file,shieldData);
+    var shieldGame=Workshop.Load(file,clock).Crystals;
+    Check(shieldGame.ColorsDone && !shieldGame.Won && shieldGame.ShieldTarget==1);
+    Check(shieldGame.Play(9,9) && shieldGame.Won && shieldGame.ShieldsRemoved>=1);
+    var v11=puzzleData[..^12].Concat(puzzleData[^8..]).ToArray();
+    BitConverter.GetBytes(11).CopyTo(v11,0);
+    v11[start3+105]=0;
+    File.WriteAllBytes(file,v11);
+    Check(Workshop.Load(file,clock).Crystals.RequiredColor(0)==20);
+    var v10=puzzleData[..^19].Concat(puzzleData[^8..]).ToArray();
+    BitConverter.GetBytes(10).CopyTo(v10,0);
+    File.WriteAllBytes(file,v10);
+    Check(Workshop.Load(file,clock).Crystals.Won);
     var shop=resumed.Crystals;
     shop.Reset();
     Check(!shop.BuyEnergy(0) && !shop.BuyEnergy(51) && shop.BuyEnergy(4));
@@ -531,6 +645,11 @@ finally { File.Delete(file); }
 AppBuilder.Configure<App>().UseSkia()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
+if(args is ["--desktop",var output])
+{
+    DesktopChecks.Run(output,OldBoard);
+    return;
+}
 var played = new List<string>();
 GameAudio.Play = played.Add;
 var board = new MagicBoard { Width = 700, Height = 900 };
@@ -683,6 +802,164 @@ var mergeFile=Path.GetTempFileName();
 try
 {
     new Workshop().Save(mergeFile);
+    // A single blocker hides the third copy. Either five or six tray cards.
+    Triples BlockedTriple(bool reserve,bool sixth,bool same=false)
+    {
+        var fixture=new Workshop();
+        var game=fixture.Triples;
+        Check(game.Pick(game.Count-1));
+        fixture.Save(mergeFile);
+        var data=File.ReadAllBytes(mergeFile);
+        int baseAt=data.Length-6*game.Count;
+        BitConverter.GetBytes(-1).CopyTo(data,baseAt-12);
+        for(int i=0;i<game.Count;i++)
+        {
+            int at=baseAt+6*i;
+            data[at]=(byte)(i is 2 or 3 ? 4 : 8);
+            data[at+1]=6;
+            data[at+2]=data[at+3]=(byte)(same && i==1 ? 1 : same && i==3 ? 0 : i/3);
+            int place=i switch
+            {
+                0=>1,1=>2,6=>3,9=>4,12=>5,17 when sixth=>6,
+                2 when reserve=>Triples.Reserve,3 when reserve=>Triples.Reserve+3,
+                _=>Triples.Pile
+            };
+            BitConverter.GetBytes((short)place).CopyTo(data,at+4);
+        }
+        File.WriteAllBytes(mergeFile,data);
+        return Workshop.Load(mergeFile).Triples;
+    }
+    foreach(bool reserve in new[]{false,true})
+    {
+        Check(BlockedTriple(reserve,true).FindHint().Length==0);
+        foreach(bool same in new[]{true,false})
+        {
+            var test=BlockedTriple(reserve,false,same);
+            Check(test.FindTriple().Length==0 && test.FindHint().SequenceEqual(new[]{3}));
+            Check(test.Row.Length==5 && test.Pick(3) && test.FindHint().Contains(2));
+            Check(test.Pick(2) && test.Match.Length==3);
+        }
+    }
+    var openingPage=new TriplesPage(mergeFile);
+    shell.Content=openingPage;
+    Pump(10300);
+    Check(openingPage.FindControl<TripleBoard>("Board")!.HintCards.SequenceEqual(new[]{3}));
+    Snapshot("triples-opening");
+    // Controlled open layout with two copies in the tray and the third on a reserve stack.
+    var hintGame=new Workshop();
+    var hintDeck=hintGame.Triples;
+    hintGame.Save(mergeFile);
+    var hintBytes=File.ReadAllBytes(mergeFile);
+    int hintOffset=hintBytes.Length-hintDeck.Count*6;
+    for(int n=0;n<hintDeck.Count;n++)
+    {
+        int at=hintOffset+6*n;
+        hintBytes[at]=(byte)(2+n%5*2);
+        hintBytes[at+1]=(byte)(2+n/5*2);
+        hintBytes[at+2]=hintBytes[at+3]=(byte)(n/3);
+    }
+    File.WriteAllBytes(mergeFile,hintBytes);
+    hintGame=Workshop.Load(mergeFile);
+    hintDeck=hintGame.Triples;
+    foreach(int id in new[]{0,3,6,9,12,15}) Check(hintDeck.Pick(id));
+    Check(hintDeck.FindTriple().Length==0);
+    Check(hintDeck.Store() && hintDeck.Store());
+    Check(hintDeck.Pick(1) && hintDeck.Pick(2));
+    Check(!hintDeck.FindTriple().Contains(0));
+    Check(hintDeck.Pick(9) && hintDeck.Store()==false);
+    Check(hintDeck.Pick(10) && hintDeck.Pick(11));
+    Check(hintDeck.FindTriple().Order().SequenceEqual(new[]{0,1,2}));
+    hintGame.Save(mergeFile);
+    var hintPage=new TriplesPage(mergeFile);
+    shell.Content=hintPage;
+    var hintBoard=hintPage.FindControl<TripleBoard>("Board")!;
+    Pump(9400);
+    Check(hintBoard.HintCards.Length==0);
+    Pump(900);
+    Check(hintBoard.HintCards.Order().SequenceEqual(new[]{0,1,2}));
+    Snapshot("triples-hint");
+    var reservePoint=hintBoard.TranslatePoint(new Point(217,791),shell)!.Value;
+    shell.MouseDown(reservePoint,MouseButton.Left);
+    shell.MouseUp(reservePoint,MouseButton.Left);
+    Check(hintBoard.HintCards.Length==0 && hintDeck.Gems==hintBoard.Game.Gems && hintBoard.Game.Match.Length==3);
+    Pump(700);
+    new Workshop().Save(mergeFile);
+    var triplesPage=new TriplesPage(mergeFile);
+    shell.Content=triplesPage;
+    Pump(850);
+    Snapshot("triples");
+    var cards=triplesPage.FindControl<TripleBoard>("Board")!;
+    var cardPosition=cards.Game.Position(cards.Game.Count-1);
+    var cardPoint=cards.TranslatePoint(new Point(360+(cardPosition.X-6)*64,355+(cardPosition.Y-6)*64),shell)!.Value;
+    shell.MouseDown(cardPoint,MouseButton.Left);
+    shell.MouseUp(cardPoint,MouseButton.Left);
+    Check(cards.Busy && cards.Game.Attempts==19);
+    Snapshot("triples-row");
+    ClickButton("Undo");
+    Pump(100);
+    ClickButton("Accept");
+    Pump(400);
+    Check(cards.Game.Row.Length==0 && cards.Game.Gems==230 && cards.Game.Attempts==19);
+    var cardSave=Workshop.Load(mergeFile);
+    Check(cardSave.SetPassword("secret1") && cardSave.RefillTriples("secret1",1,500));
+    var deck=cardSave.Triples;
+    Check(deck.Attempts==20 && deck.Gems==730 && cardSave.Flasks.Gems==250);
+    for(int level=1;level<100;level++)
+    {
+        for(int i=deck.Count-1;i>=0;i--) Check(deck.Pick(i));
+        Check(deck.Next() && (deck.Attempts==20 || deck.BuyAttempt()));
+    }
+    cardSave.Save(mergeFile);
+    shell.Content=new TriplesPage(mergeFile);
+    Pump(850);
+    Snapshot("triples-100");
+    ClickButton("Levels");
+    Snapshot("triples-levels");
+    Check(((TriplesPage)shell.Content!).FindControl<StackPanel>("LevelList")!.Children.Count==100);
+    ClickButton("Закрыть");
+    Pump(150);
+    Check(Workshop.Load(mergeFile).Profile.Earned==5);
+    var ids=Enumerable.Range(0,deck.Count).ToArray();
+    var initialCards=ids.Select(i=>(deck.Position(i),deck.Face(i))).ToArray();
+    for(int n=0;n<7;n++)
+    {
+        int id=ids.First(i=>deck.Exposed(i) && deck.Row.Count(j=>deck.Face(j)==deck.Face(i))<2);
+        Check(deck.Pick(id));
+    }
+    Check(deck.Full && deck.FindTriple().Length==0 && !deck.Pick(ids.First(deck.Exposed)));
+    int[] held=deck.Row;
+    int gemsBefore=deck.Gems;
+    Check(deck.Store() && deck.Store());
+    Check(!deck.Exposed(held[0]) && deck.Exposed(held[3]));
+    Check(deck.Shuffle() && deck.Gems==gemsBefore-275);
+    Check(held.All(i=>deck.Face(i)==initialCards[i].Item2));
+    Check(deck.Pick(held[3]) && deck.Exposed(held[0]));
+    cardSave.Save(mergeFile);
+    var restoredDeck=Workshop.Load(mergeFile);
+    Check(restoredDeck.HasPassword && restoredDeck.Triples.Undo() && !restoredDeck.Triples.Exposed(held[0]));
+    Check(restoredDeck.Triples.Restart() && ids.All(i=>(restoredDeck.Triples.Position(i),restoredDeck.Triples.Face(i))==initialCards[i]));
+    shell.Content=new TriplesPage(mergeFile);
+    shell.MouseMove(new Point(3,3));
+    Snapshot("triples-stacks");
+    ClickButton("Shuffle");
+    Pump(150);
+    ClickButton("Accept");
+    Pump(900);
+    var shuffled=Workshop.Load(mergeFile).Triples;
+    Check(shuffled.Gems==deck.Gems-75 && held.All(i=>shuffled.Face(i)==deck.Face(i) && shuffled.Place(i)==deck.Place(i)));
+    ClickButton("Начать заново");
+    Pump(150);
+    ClickButton("Accept");
+    Pump(900);
+    var repeated=Workshop.Load(mergeFile).Triples;
+    Check(!repeated.Active && repeated.Level==100 && ids.All(i=>repeated.Face(i)==initialCards[i].Item2));
+    ClickButton("NewGameButton");
+    Pump(150);
+    ClickButton("Accept");
+    Pump(900);
+    var resetCards=Workshop.Load(mergeFile);
+    Check(resetCards.Triples.Level==1 && resetCards.Triples.Attempts==20 && resetCards.Triples.Gems==250 && resetCards.HasPassword);
+    new Workshop().Save(mergeFile);
     var matchPage=new CrystalsPage(mergeFile);
     shell.Content=matchPage;
     Snapshot("crystals");
@@ -733,12 +1010,17 @@ try
     Check(crystalBoard.Game.Level==1 && crystalBoard.Game.Gems==250);
     ClickButton("Flower");
     Pump(60);
-    var hit=crystalBoard.TranslatePoint(new Point(350,450),shell)!.Value;
+    ClickButton("Купить за");
+    Pump(100);
+    int flowerIndex=Enumerable.Range(0,80).Single(i=>Crystals.Power(crystalBoard.Game[i])==CrystalPower.Flower);
+    var hit=Center(flowerIndex);
+    Check(crystalBoard.Game.Energy==50 && crystalBoard.Game.Gems==225);
+    Snapshot("crystal-purchase");
     shell.MouseDown(hit,MouseButton.Left);
     shell.MouseUp(hit,MouseButton.Left);
     Check(crystalBoard.Busy && crystalBoard.Game.Energy==49+crystalBoard.Game.BonusEnergy);
     Pump(730*crystalBoard.Game.Waves.Count+800);
-    Check(!crystalBoard.Busy && Workshop.Load(mergeFile).Crystals.Progress>=9);
+    Check(!crystalBoard.Busy && Workshop.Load(mergeFile).Crystals.Progress>=4);
     foreach(string effect in new[]{"Star","Prism"})
     {
         new Workshop().Save(mergeFile);
@@ -748,7 +1030,9 @@ try
         crystalBoard=matchPage.FindControl<CrystalBoard>("Board")!;
         ClickButton(effect);
         Pump(60);
-        var point=Center(35);
+        ClickButton("Купить за");
+        Pump(100);
+        var point=Center(Enumerable.Range(0,80).Single(i=>Crystals.Power(crystalBoard.Game[i])!=0));
         shell.MouseDown(point,MouseButton.Left);
         shell.MouseUp(point,MouseButton.Left);
         Check(crystalBoard.Busy);
@@ -765,6 +1049,32 @@ try
             frame!.Save(Path.Combine(args[0],"meter-"+effect+".png"),new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
         }
     }
+    new Workshop().Save(mergeFile);
+    var colorSave=File.ReadAllBytes(mergeFile);
+    int offset3=colorSave.Length-8-Crystals.SaveSize;
+    BitConverter.GetBytes(36).CopyTo(colorSave,offset3);
+    colorSave[offset3+25]=6; // Unique color and shield below prevent matches when swapping 0 and 1.
+    foreach(int i in new[]{8,10,16,41,59}) colorSave[offset3+25+i]+=40;
+    File.WriteAllBytes(mergeFile,colorSave);
+    matchPage=new CrystalsPage(mergeFile);
+    shell.Content=matchPage;
+    Snapshot("color-goals");
+    crystalBoard=matchPage.FindControl<CrystalBoard>("Board")!;
+    int swipeEnergy=crystalBoard.Game.Energy;
+    foreach(var (a,b) in new[]{(8,9),(9,8),(0,1),(1,0)})
+    {
+        shell.MouseDown(Center(a),MouseButton.Left);
+        shell.MouseMove(Center(b));
+        shell.MouseUp(Center(b),MouseButton.Left);
+        Check(crystalBoard.ReturningPair==(a,b));
+        Pump(80);
+        Check(!crystalBoard.Busy && crystalBoard.Game.Energy==swipeEnergy);
+        Check(crystalBoard.Game[a]==colorSave[offset3+25+a] && crystalBoard.Game[b]==colorSave[offset3+25+b]);
+    }
+    Pump(300);
+    Check(crystalBoard.ReturningPair==null);
+    ClickButton("Level");
+    Snapshot("color-levels");
     OldBoard(mergeFile,TimeProvider.System);
     var parentGame=Workshop.Load(mergeFile);
     Check(parentGame.SetPassword("secret1"));

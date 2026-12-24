@@ -39,8 +39,7 @@ public sealed class CrystalBoard : Control
 {
     public Crystals Game { get; set; }=null!;
     public int Selected { get; private set; }=-1;
-    public CrystalPower Tool { get; set; }
-    public event Action<int,int,CrystalPower>? Move;
+    public event Action<int,int>? Move;
     public event Action? Finished;
     public event Action<int>? ProgressChanged;
     private readonly DispatcherTimer timer=new() { Interval=TimeSpan.FromMilliseconds(16) };
@@ -64,7 +63,7 @@ public sealed class CrystalBoard : Control
         DetachedFromVisualTree+=(_,_)=>{ timer.Stop(); ambient.Stop(); };
         ambient.Tick+=(_,_)=>{
             if(Busy || !IsEffectivelyEnabled || Game==null || Game.Won) return;
-            if(pointer==null && Tool==0 && Environment.TickCount64-idleStart>=10000)
+            if(pointer==null && Environment.TickCount64-idleStart>=10000)
                 HintPair??=Game.FindMove();
             InvalidateVisual();
         };
@@ -95,8 +94,17 @@ public sealed class CrystalBoard : Control
     private int Burst=>Game.Waves[wave].Effects.Count>0 ? 460 : 180;
     private int Duration=>Slide+Burst+260;
 
+    private (int A,int B,long Start)? returning;
+    public (int A,int B)? ReturningPair => returning is { } pair ? (pair.A,pair.B) : null;
+    public void AnimateReturn(int a,int b)
+    {
+        if((uint)a>=Count || (uint)b>=Count || Math.Abs(a%Crystals.Width-b%Crystals.Width)+Math.Abs(a/Crystals.Width-b/Crystals.Width)!=1) return;
+        returning=(a,b,Environment.TickCount64);
+    }
+
     public void ResetHint()
     {
+        returning=null;
         idleStart=Environment.TickCount64;
         HintPair=null;
     }
@@ -122,7 +130,7 @@ public sealed class CrystalBoard : Control
     public void Clear()
     {
         ResetHint();
-        Tool=0;
+        purchase=-1;
         Selected=-1;
         InvalidateVisual();
     }
@@ -132,7 +140,7 @@ public sealed class CrystalBoard : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if(Busy || pointer!=null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if(Busy || pointer!=null && pointer!=e.Pointer && pointer.Captured==this || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         ResetHint();
         start=e.GetPosition(this);
         pressed=Cell(start);
@@ -142,12 +150,14 @@ public sealed class CrystalBoard : Control
         e.Handled=true;
     }
 
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e) => pointer=null;
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        if(pointer==e.Pointer) pointer=null;
+    }
 
     // Commit once the swipe direction is clear, even if the finger then leaves the board.
     private bool Swipe(PointerEventArgs e)
     {
-        if(Tool!=0) return false;
         var p=e.GetPosition(this);
         double dx=p.X-start.X,dy=p.Y-start.Y;
         if(Math.Max(Math.Abs(dx),Math.Abs(dy))<26) return false;
@@ -156,7 +166,7 @@ public sealed class CrystalBoard : Control
         pointer=null;
         e.Pointer.Capture(null);
         Selected=-1;
-        Move?.Invoke(origin,origin+step,0);
+        Move?.Invoke(origin,origin+step);
         e.Handled=true;
         return true;
     }
@@ -173,18 +183,38 @@ public sealed class CrystalBoard : Control
         pointer=null;
         e.Pointer.Capture(null);
         if(i<0 || Busy) return;
-        if(Tool!=0) { Move?.Invoke(i,i,Tool); return; }
-        if(Power(Game[i])!=0) Move?.Invoke(i,i,0);
+        if(Power(Game[i])!=0) Move?.Invoke(i,i);
         else if(Selected>=0 && Math.Abs(i%8-Selected%8)+Math.Abs(i/8-Selected/8)==1)
-            Move?.Invoke(Selected,i,0);
+            Move?.Invoke(Selected,i);
         else Selected=Selected==i ? -1 : i;
         InvalidateVisual();
+    }
+
+    private int purchase=-1;
+    private long purchasedAt;
+    public void RevealPurchase(int i)
+    {
+        Clear();
+        purchase=i;
+        purchasedAt=Environment.TickCount64;
+    }
+
+    private static readonly Geometry Shield=Geometry.Parse("M0 -44 L41 -29 V-4 Q40 28 0 46 Q-40 28 -41 -4 V-29 Z");
+    private static readonly Pen Ice=new(Brush.Parse("#A6F5FF"),6);
+    private static readonly IBrush Glass=Brush.Parse("#692D5488");
+    internal static void ShieldIcon(DrawingContext c,double x,double y,double scale)
+    {
+        using var matrix=c.PushTransform(Matrix.CreateScale(scale,scale)*Matrix.CreateTranslation(x,y));
+        c.DrawGeometry(Glass,Ice,Shield);
+        c.DrawLine(Ring,new Point(-30,-22),new Point(-3,-32));
+        c.DrawLine(Ring,new Point(31,-18),new Point(31,2));
     }
 
     private static void Piece(DrawingContext c,byte value,double x,double y,double scale)
     {
         if(value==0 || scale<=0) return;
         CrystalCover.Gem(c,Color(value)-1,x,y,93*scale);
+        if(Shielded(value)) ShieldIcon(c,x,y,scale);
         if(Power(value)==0) return;
         double r=27*scale;
         c.DrawEllipse(Brushes.MidnightBlue,Ring,new Point(x+r*.65,y+r*.65),r,r);
@@ -209,6 +239,20 @@ public sealed class CrystalBoard : Control
             double x=i%8*100+50,y=i/8*100+50;
             if(frame==null)
             {
+                if(returning is { } swap && (i==swap.A || i==swap.B))
+                {
+                    int other=i==swap.A ? swap.B : swap.A;
+                    double t=Math.Clamp((now-swap.Start)/260d,0,1);
+                    double offset=50*(1-Math.Cos(2*Math.PI*t));
+                    x+=(other%8-i%8)*offset;
+                    y+=(other/8-i/8)*offset;
+                    if(t>=1) returning=null;
+                }
+                if(i==purchase && now-purchasedAt<2400)
+                {
+                    double pulseSize=4+2*Math.Sin((now-purchasedAt)*.012);
+                    c.DrawRectangle(null,new Pen(Brushes.Gold,pulseSize),new Rect(x-46,y-46,92,92),18,18);
+                }
                 bool suggest=HintPair is { } pair && (i==pair.A || i==pair.B);
                 double pulse=.5+.5*Math.Sin((now-idleStart)*.007);
                 if(suggest)

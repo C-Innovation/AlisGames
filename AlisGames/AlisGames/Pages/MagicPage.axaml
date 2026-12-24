@@ -29,7 +29,7 @@
    </Viewbox>
    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                  HorizontalContentAlignment="Center" MaxWidth="700">
-    <StackPanel x:Name="Orders" Orientation="Horizontal" Spacing="7" Margin="0,0,0,5"/>
+    <StackPanel x:Name="Orders" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="7" Margin="0,0,0,5"/>
    </ScrollViewer>
    <Viewbox Grid.Row="2"><local:MagicBoard x:Name="Board" Width="700" Height="900"/></Viewbox>
    <Grid Grid.Row="3" MaxWidth="610" RowDefinitions="42,44" RowSpacing="4">

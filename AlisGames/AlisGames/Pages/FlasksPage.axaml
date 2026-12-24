@@ -33,7 +33,8 @@
      <local:GameButton x:Name="Audio" Click="ToggleSound"/>
     </StackPanel>
    </Viewbox>
-   <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" MaxWidth="650">
+   <Viewbox Grid.Row="1" StretchDirection="DownOnly">
+   <Grid ColumnDefinitions="Auto,*,Auto" Width="390">
     <Button x:Name="Numbers" Click="ToggleLabels" Width="48" AutomationProperties.Name="Номера цветов"><TextBlock Text="123" FontWeight="Bold"/></Button>
     <Button Grid.Column="1" x:Name="Levels" Click="ChooseLevel" Background="#35406D" Margin="5,0" Padding="5,3" HorizontalAlignment="Stretch" ToolTip.Tip="Выбор уровня и рекорды" AutomationProperties.Name="Выбор уровня">
     <Viewbox StretchDirection="DownOnly">
@@ -51,6 +52,7 @@
      </Button>
     </StackPanel>
    </Grid>
+   </Viewbox>
    <local:TubeArt x:Name="Board" Grid.Row="2"/>
    <TextBlock Grid.Row="3" x:Name="Hint" TextWrapping="Wrap" Height="46" TextAlignment="Center" FontSize="14" Foreground="#E2DDFF"/>
    <Viewbox Grid.Row="4" StretchDirection="DownOnly">

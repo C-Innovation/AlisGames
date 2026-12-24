@@ -29,7 +29,7 @@
    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <StackPanel VerticalAlignment="Center" Margin="10,16" Spacing="14">
      <TextBlock Text="Выберите игру" HorizontalAlignment="Center" FontSize="26" FontWeight="Bold" Foreground="White"/>
-     <StackPanel x:Name="Cards" HorizontalAlignment="Center" Spacing="16">
+     <Grid x:Name="Cards" HorizontalAlignment="Center" RowSpacing="14" ColumnSpacing="12">
       <Viewbox x:Name="MagicTile" StretchDirection="DownOnly">
        <Border Width="390" CornerRadius="32" BorderBrush="#A18AE8" BorderThickness="2" Padding="22">
         <Border.Background>
@@ -94,7 +94,22 @@
         </StackPanel>
        </Border>
       </Viewbox>
-     </StackPanel>
+      <Viewbox x:Name="TripleTile" StretchDirection="DownOnly">
+       <Border Width="390" CornerRadius="32" BorderBrush="#7CEADB" BorderThickness="2" Padding="22">
+        <Border.Background>
+         <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Color="#157F87" Offset="0"/><GradientStop Color="#173458" Offset="1"/>
+         </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="14">
+         <local:TripleBoard Width="340" Height="176"/>
+         <TextBlock Text="Волшебные тройки" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
+         <TextBlock Text="Найдите три одинаковые карточки" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
+         <Button x:Name="PlayTriples" Classes="play" Click="OpenTriples" Content="Играть"/>
+        </StackPanel>
+       </Border>
+      </Viewbox>
+     </Grid>
     </StackPanel>
    </ScrollViewer>
   </Grid>

@@ -23,5 +23,6 @@ namespace AlisGames.Core
         Pairs = 3,
         Flasks = 4,
         Crystals = 5,
+        Triples = 6,
     }
 }

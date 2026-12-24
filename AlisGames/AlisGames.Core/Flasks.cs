@@ -5,26 +5,19 @@ using System.Linq;
 
 namespace AlisGames.Core;
 
-public sealed class Flasks
+public sealed class Flasks : AttemptGame
 {
-    public const int LastLevel=100, MaxAttempts=20, ShowCost=50, UndoCost=10, ExtraCost=100, AttemptCost=100;
-    private readonly GameProfile profile;
-    private readonly TimeProvider clock;
+    public const int ShowCost=50, UndoCost=10, ExtraCost=100;
     // Each layer has a stable ID. Paid reveals follow the original layer even after restart.
     private readonly List<List<byte>> tubes = new();
     private string colors="";
     private ulong visible, purchased;
-    private long stamp;
     private (int From,int To,int Amount,ulong Seen)? undo;
-    public int Level { get; private set; } = 1;
-    public int Gems { get; private set; } = 250;
-    public int Attempts { get; private set; } = MaxAttempts;
     public int Moves { get; private set; }
     // Old saves stored a Boolean here, encoded as a single byte (0 or 1).
     public byte ExtraCount { get; private set; }
     public bool Extra => ExtraCount>0;
     public bool Won { get; private set; }
-    public bool Sound { get; set; } = true;
     private readonly int[] best=new int[LastLevel];
     private bool legacy;
     private Flasks? campaign;
@@ -32,17 +25,9 @@ public sealed class Flasks
     public int CampaignLevel => campaign?.Level??Level;
     public int Completed => campaign?.Completed??(Won?Level:Level-1);
     public int Best(int level) => best[level-1];
-    private bool OldHidden => Level>=16 && Level%3!=0;
     public bool Hidden => legacy ? OldHidden : (Level>=10 && Level%3!=0) || Level>=55;
-    // Rewards are tied to the original difficulty curve, even on the new layouts.
-    private int RewardColors => (LegacyFlaskLayouts.All[Level-1].Length+1)/5;
     public int Count => tubes.Count;
     public int ColorCount => colors.Length/4;
-    public int Reward => Level switch
-    {
-        1=>10, 2=>25, 3=>50, 4=>75, 5=>100,
-        _=> 25*(RewardColors + Level/10 + (OldHidden ? 2 : 0))
-    };
     public int Capacity(int i) => i>=Count-ExtraCount ? 1 : 4;
     public int Height(int i) => tubes[i].Count;
     public int Color(int i,int layer) => colors[tubes[i][layer]]-'A';
@@ -52,14 +37,8 @@ public sealed class Flasks
     public bool CanUndo => !Won && undo!=null;
     public bool Active => started;
     private bool started;
-    private long Now => clock.GetUtcNow().ToUnixTimeSeconds();
-    public int NextAttempt => Attempts==MaxAttempts ? 0 : (int)Math.Clamp(3600-(Now-stamp),0,3600);
-
-    internal Flasks(GameProfile profile,TimeProvider clock)
+    internal Flasks(GameProfile profile,TimeProvider clock) : base(profile,clock)
     {
-        this.profile=profile;
-        this.clock=clock;
-        stamp=Now;
         ResetLayout();
     }
 
@@ -79,39 +58,6 @@ public sealed class Flasks
         started=false;
         Moves=0;
         undo=null;
-    }
-
-    public bool Recover()
-    {
-        long now=Now;
-        if (Attempts==MaxAttempts || now<stamp) { stamp=now; return false; }
-        int gain=(int)Math.Min(MaxAttempts-Attempts,(now-stamp)/3600);
-        Attempts+=gain;
-        stamp=Attempts==MaxAttempts ? now : stamp+3600*gain;
-        return gain>0;
-    }
-
-    internal void AddResources(int attempts,int gems)
-    {
-        Recover();
-        Attempts=Math.Min(MaxAttempts,Attempts+attempts);
-        Gems+=gems;
-    }
-
-    public bool BuyAttempt()
-    {
-        Recover();
-        if (Attempts>=MaxAttempts || Gems<AttemptCost) return false;
-        Gems-=AttemptCost;
-        Attempts++;
-        return true;
-    }
-
-    public bool Exchange()
-    {
-        if (!profile.Spend()) return false;
-        Gems+=100;
-        return true;
     }
 
     public void NewGame()

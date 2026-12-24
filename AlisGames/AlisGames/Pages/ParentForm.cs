@@ -34,7 +34,12 @@ internal sealed class ParentForm : StackPanel
     // Null reports an incorrect password, empty text a completed initial setup.
     public ParentForm(Workshop game,ApplicationPage page,Action<string?> done)
     {
-        bool flasks=page==ApplicationPage.Flasks;
+        AttemptGame? attempts=page switch
+        {
+            ApplicationPage.Flasks=>game.Flasks,
+            ApplicationPage.Triples=>game.Triples,
+            _=>null
+        };
         Spacing=8;
         bool setup=!game.HasPassword;
         var password=new TextBox { PasswordChar='●', MaxLength=128 };
@@ -44,8 +49,8 @@ internal sealed class ParentForm : StackPanel
             Label("Только для родителей. Введите минимум 6 символов дважды. Запомните пароль.");
         else
         {
-            resource=flasks
-                ? Amount("Попытки",0,Flasks.MaxAttempts-game.Flasks.Attempts,1)
+            resource=attempts!=null
+                ? Amount("Попытки",0,AttemptGame.MaxAttempts-attempts.Attempts,1)
                 : Amount("Энергия",1,Workshop.MaxEnergyGift,100);
             gems=Amount("Алмазы",1,Workshop.MaxGemGift,100);
             Label("Родительский пароль");
@@ -70,11 +75,12 @@ internal sealed class ParentForm : StackPanel
                 return;
             }
             int count=(int)resource!.Value, diamonds=(int)gems!.Value;
-            int before=game.Flasks.Attempts;
-            bool ok=flasks ? game.RefillFlasks(input,count,diamonds) :
+            int before=attempts?.Attempts??0;
+            bool ok=page==ApplicationPage.Triples ? game.RefillTriples(input,count,diamonds) :
+                page==ApplicationPage.Flasks ? game.RefillFlasks(input,count,diamonds) :
                 page==ApplicationPage.Crystals ? game.RefillCrystals(input,count,diamonds) : game.Refill(input,count,diamonds);
             if (!ok) { done(null); return; }
-            done(flasks ? $"♥ +{game.Flasks.Attempts-before}   ◆ +{diamonds}" : $"ϟ +{count}   ◆ +{diamonds}");
+            done(attempts!=null ? $"♥ +{attempts.Attempts-before}   ◆ +{diamonds}" : $"ϟ +{count}   ◆ +{diamonds}");
         };
     }
 }

@@ -24,6 +24,8 @@ public partial class MainPage : BasePage<MainPageViewModel>
         {
             var save=Workshop.Load(MagicPage.SavePath);
             profile=save.Profile;
+            if(save.Triples.Level>1 || save.Triples.Changed)
+                PlayTriples.Content=$"Продолжить · {save.Triples.Level}";
             if(save.Crystals.Level>1 || save.Crystals.Progress>0)
                 PlayCrystals.Content=$"Продолжить · {save.Crystals.Level}";
             if (save.Flasks.Level>1 || save.Flasks.Active)
@@ -41,10 +43,23 @@ public partial class MainPage : BasePage<MainPageViewModel>
         SizeChanged += (_,e) =>
         {
             double width=e.NewSize.Width, height=e.NewSize.Height;
-            bool wide=width>=640 || width>height*1.2;
-            Cards.Orientation=wide ? Orientation.Horizontal : Orientation.Vertical;
-            double size=wide ? (width-72)/4 : Math.Min(width-24, Math.Max(235,(height-196)*.445));
-            MagicTile.Width=PairsTile.Width=FlasksTile.Width=CrystalTile.Width=Math.Clamp(size,80,390);
+            int columns=width>=1250 ? 5 : width>=745 ? 3 : width>=460 ? 2 : 1;
+            int rows=(Cards.Children.Count+columns-1)/columns;
+            double tile=columns==1 ? Math.Min(width-24, Math.Max(235,(height-196)*.445)) :
+                Math.Min((width-32-12*(columns-1))/columns, Math.Max(215,(height-170)/rows));
+            Cards.ColumnDefinitions=new ColumnDefinitions();
+            Cards.RowDefinitions=new RowDefinitions();
+            for(int i=0;i<columns*2;i++) Cards.ColumnDefinitions.Add(new ColumnDefinition((Math.Clamp(tile,80,390)-12)/2,GridUnitType.Pixel));
+            for(int i=0;i<rows;i++) Cards.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            for(int i=0;i<Cards.Children.Count;i++)
+            {
+                var card=Cards.Children[i];
+                int row=i/columns;
+                int count=Math.Min(columns,Cards.Children.Count-row*columns);
+                Grid.SetColumn(card,columns-count+2*(i%columns));
+                Grid.SetColumnSpan(card,2);
+                Grid.SetRow(card,row);
+            }
         };
         timer.Tick+=(_,_)=> { if (profile?.Refresh()==true) FillGoals(); };
         AttachedToVisualTree+=(_,_) =>
@@ -84,17 +99,20 @@ public partial class MainPage : BasePage<MainPageViewModel>
         static TextBlock Label(string text,string color="#EEE7FF",int size=14) =>
             new() { Text=text, TextWrapping=TextWrapping.Wrap, Foreground=Brush.Parse(color), FontSize=size };
         if (profile==null) { Goals.Children.Add(Label("Не удалось прочитать сохранение.")); return; }
-        Goals.Children.Add(Label($"Баланс  ◈ {profile.Stars}     Сегодня  {profile.Earned}/15", "#FFC3F6",16));
+        Goals.Children.Add(Label($"Баланс  ◈ {profile.Stars}     Сегодня  {profile.Earned}/20", "#FFC3F6",16));
         foreach (var goal in Enum.GetValues<DailyGoal>())
         {
             if (goal==DailyGoal.Merge || goal==DailyGoal.Pairs)
                 Goals.Children.Add(Label(goal==DailyGoal.Merge ? "Волшебная мастерская" : "Найди пару","#FFDD90",17));
+            if (goal==DailyGoal.Triples) Goals.Children.Add(Label("Волшебные тройки","#FFDD90",17));
             if (goal==DailyGoal.Crystals) Goals.Children.Add(Label("3 в ряд: Кристаллы","#FFDD90",17));
             if (goal==DailyGoal.Victory) Goals.Children.Add(Label("Найди пару или Колбы","#FFDD90",17));
             int done=profile.Progress(goal), max=profile.Target(goal);
             var box=new StackPanel {Spacing=6};
             box.Children.Add(Label(goal switch
             {
+                DailyGoal.Triples => "Соберите тройки одинаковых карт",
+                DailyGoal.TripleLevel => "Пройдите уровень",
                 DailyGoal.Merge => "Объединяйте предметы",
                 DailyGoal.Orders => "Выполняйте заказы",
                 DailyGoal.Pairs => "Находите одинаковые карты",
@@ -114,9 +132,10 @@ public partial class MainPage : BasePage<MainPageViewModel>
             box.Children.Add(status);
             Goals.Children.Add(new Border { Child=box, Background=Brush.Parse("#504175"), Padding=new Thickness(12), CornerRadius=new CornerRadius(14) });
         }
-        Goals.Children.Add(Label("Особые алмазы начисляются автоматически. Задания обновляются в полночь. Для обмена нажмите ◈ в мастерской, «Колбах» или «Кристаллах».", "#DBCFF2",13));
+        Goals.Children.Add(Label("Особые алмазы начисляются автоматически. Задания обновляются в полночь. Для обмена нажмите ◈ в мастерской, «Колбах», «Кристаллах» или «Волшебных тройках».", "#DBCFF2",13));
     }
 
+    private void OpenTriples(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Triples);
     private void OpenCrystals(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Crystals);
     private void OpenFlasks(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Flasks);
     private void OpenPairs(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Pairs);

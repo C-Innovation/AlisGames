@@ -28,6 +28,7 @@ public partial class PairsPage : BasePage
     public PairsPage()
     {
         InitializeComponent();
+        SizeChanged+=(_,e)=>Caption.Margin=new Thickness(0,0,e.NewSize.Width>=500 ? 100 : 0,0);
         try { save = Workshop.Load(MagicPage.SavePath); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {

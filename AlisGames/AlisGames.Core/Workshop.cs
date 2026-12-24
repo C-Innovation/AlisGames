@@ -44,6 +44,8 @@ public sealed partial class Workshop
     public int Needed => 60 + ((Level-1)*12 + 9)/10*10;
     public int Gems { get; private set; } = 250;
     public Crystals Crystals { get; private set; }
+    private Triples? triples;
+    public Triples Triples => triples ??= new Triples(Profile,clock);
     public Flasks Flasks { get; private set; }
     public int Energy { get; private set; } = 200;
     public int MaxEnergy => 200 + 5 * (Level - 1);
@@ -211,7 +213,7 @@ public sealed partial class Workshop
 
     public Workshop Restart() => new Workshop(random, clock)
     {
-        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, salt = this.salt, digest = this.digest, Sound = this.Sound
+        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, triples = this.triples, salt = this.salt, digest = this.digest, Sound = this.Sound
     };
 
     // Simulate on a copy so the quote and the actual transaction use identical cascades.

@@ -1,9 +1,9 @@
 <local:BasePage xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:local="clr-namespace:AlisGames" x:Class="AlisGames.PairsPage">
  <Grid Background="#1E193C" RowDefinitions="Auto,*,Auto" Margin="0">
-  <Grid Margin="10" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
+  <Grid Margin="10" MaxWidth="850" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="6">
    <local:GameButton Symbol="Главное меню" Click="Home"/>
-   <Viewbox Grid.Column="1" StretchDirection="DownOnly"><TextBlock Text="Найди пару" FontWeight="Bold" Foreground="#FFDF99" FontSize="24"/></Viewbox>
+   <Viewbox Grid.Column="1" x:Name="Caption" StretchDirection="DownOnly"><TextBlock Text="Найди пару" FontWeight="Bold" Foreground="#FFDF99" FontSize="24"/></Viewbox>
    <local:GameButton Grid.Column="4" x:Name="Audio" Click="ToggleSound"/>
    <local:GameButton Grid.Column="2" Symbol="Сложность" Click="Choose"/>
    <local:GameButton Grid.Column="3" Symbol="Начать заново" Click="Replay" x:Name="Again"/>

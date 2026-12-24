@@ -30,6 +30,7 @@ public partial class CrystalsPage : BasePage
     public CrystalsPage(string file)
     {
         InitializeComponent();
+        GameLayout.Adapt(this,Surface);
         path=file;
         try { save=Workshop.Load(file); }
         catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -41,6 +42,7 @@ public partial class CrystalsPage : BasePage
         Board.Move+=Play;
         Board.ProgressChanged+=value=>{
             shown=value;
+            if(G.GoalTotal>0) Targets.Child=GoalStrip(G.Level,true);
             progressStart=Environment.TickCount64;
             progressFrom=Meter.Value;
             progress.Start();
@@ -48,7 +50,8 @@ public partial class CrystalsPage : BasePage
         };
         Board.Finished+=()=>{
             Tools.IsEnabled=true;
-            Hint.Text=DefaultHint;
+            Hint.Text=G.ShieldsRemoved<G.ShieldTarget ? "Уберите камни со щитом с помощью особых кристаллов." :
+                G.Progress>=G.Target && !G.ColorsDone ? "Осталось собрать камни отмеченных цветов." : DefaultHint;
             Update();
             if(save.Profile.Stars>starsBefore) Notice.ShowReward($"Задания дня  +{save.Profile.Stars-starsBefore} ◈");
             if(G.Won)
@@ -102,10 +105,19 @@ public partial class CrystalsPage : BasePage
         Board.Clear();
         progress.Stop();
         Meter.Animate(1);
+        Targets.IsVisible=G.GoalTotal>0;
+        Targets.Child=GoalStrip(G.Level,true);
         shown=G.Progress;
         Meter.Maximum=G.Target;
         Meter.Value=Math.Min(shown,G.Target);
-        Hint.Text=DefaultHint;
+        Hint.Text=G.Level switch
+        {
+            5=>"Новый цвет! В поле начнут появляться голубые капли.",
+            15=>"Без комбинации щит вернётся на место. Снять его может особый камень.",
+            _ when G.ShieldTarget>0=>"Уберите камни со щитом с помощью особых кристаллов.",
+            _ when G.GoalTotal>0=>"Соберите общее количество и отмеченные цвета.",
+            _=>DefaultHint
+        };
         Update();
         if(G.Won) Victory();
     }
@@ -133,28 +145,29 @@ public partial class CrystalsPage : BasePage
 
     private void Choose(CrystalPower power)
     {
-        if(Board.Busy) return;
-        var next=Board.Tool==power ? CrystalPower.None : power;
-        Board.Clear();
-        if(G.Gems<Crystals.Price(power)) { Notice.ShowNotice("Не хватает алмазов"); next=0; }
-        Board.Tool=next;
-        Hint.Text=next==0 ? DefaultHint : $"Выберите камень. {Names[(int)next]} уберёт {Effects[(int)next]}. Повтор — отмена.";
-        Highlight();
-    }
-    private void Highlight()
-    {
-        for(int i=0;i<3;i++)
-            Tools.Children[i].Opacity=Board.Tool==0 || (int)Board.Tool==i+1 ? 1 : .55;
+        if(Board.Busy || failed) return;
+        int cost=Crystals.Price(power);
+        if(G.Gems<cost) { Notice.ShowNotice("Не хватает алмазов"); return; }
+        Show(Names[(int)power]);
+        Body.Children.Add(new PowerIcon(power) { HorizontalAlignment=HorizontalAlignment.Center });
+        Say($"Случайный обычный камень станет особым и сохранит цвет. Нажмите на него, чтобы убрать {Effects[(int)power]}.");
+        ButtonFor($"Купить за {cost} ◆",()=>{
+            int cell=G.BuyPower(power);
+            if(cell<0) { Notice.ShowNotice("Нет обычных камней"); return; }
+            Board.RevealPurchase(cell);
+            Hint.Text="Особый камень подсвечен. Активируйте его, когда захотите.";
+            Commit();
+        });
     }
 
-    private void Play(int a,int b,CrystalPower power)
+    private void Play(int a,int b)
     {
         if(Board.Busy || Shade.IsVisible) return;
         starsBefore=save.Profile.Stars;
         Board.Clear();
-        Highlight();
-        if(!G.Play(a,b,power))
+        if(!G.Play(a,b))
         {
+            if(G.Energy>0) Board.AnimateReturn(a,b);
             Hint.Text=G.Energy==0 ? "Энергия восстанавливается по одной каждые 5 минут." : "Нужен ряд из трёх. Энергия сохранена.";
             return;
         }
@@ -184,7 +197,6 @@ public partial class CrystalsPage : BasePage
     private void Show(string title)
     {
         Board.Clear();
-        Highlight();
         Hint.Text=DefaultHint;
         Legend.Content=null;
         Legend.IsVisible=false;
@@ -277,8 +289,49 @@ public partial class CrystalsPage : BasePage
         // Leave one completed row in view to give context to the current goal.
         Dispatcher.UIThread.Post(()=>{
             if(Legend.Content==legend)
-                Scroll.Offset=new Vector(0,Math.Max(0,G.Level-2)*(42+Body.Spacing));
+                Scroll.Offset=new Vector(0,Body.Children[Math.Max(0,G.Level-2)].Bounds.Y);
         },DispatcherPriority.Loaded);
+    }
+
+    private sealed class TargetIcon(int color) : Control
+    {
+        public override void Render(DrawingContext c)
+        {
+            if(color==0) CrystalBoard.ShieldIcon(c,Bounds.Width/2,Bounds.Height/2,Bounds.Width/96);
+            else CrystalCover.Gem(c,color-1,Bounds.Width/2,Bounds.Height/2,Bounds.Width);
+        }
+    }
+
+    private int GoalTotalAt(int level) => level==G.Level ? G.GoalTotal :
+        Crystals.GoalCountAt(level)+(Crystals.ShieldTargetAt(level)>0 ? 1 : 0);
+
+    private StackPanel GoalStrip(int level,bool live)
+    {
+        var strip=new StackPanel { Spacing=2 };
+        int total=GoalTotalAt(level);
+        int count=level==G.Level ? G.GoalCount : Crystals.GoalCountAt(level);
+        int columns=total>4 ? (total+1)/2 : total;
+        var row=new StackPanel();
+        for(int i=0;i<total;i++)
+        {
+            if(i%columns==0)
+            {
+                row=new StackPanel { Orientation=Orientation.Horizontal,Spacing=columns==4 ? 7 : 14,
+                    HorizontalAlignment=HorizontalAlignment.Center };
+                strip.Children.Add(row);
+            }
+            int color=i==count ? 0 : Crystals.GoalColor(level,i);
+            int need=color==0 ? Crystals.ShieldTargetAt(level) :
+                level==G.Level ? G.RequiredColor(i) : Crystals.GoalAmount(level,i);
+            int got=color==0 ? G.ShieldsRemoved : G.Collected(color);
+            var pair=new StackPanel { Orientation=Orientation.Horizontal,Spacing=4 };
+            int size=live ? 26 : 21;
+            pair.Children.Add(new TargetIcon(color) { Width=size,Height=size });
+            pair.Children.Add(new TextBlock { Text=live ? got>=need ? "✓" : $"{got}/{need}" : $"×{need}",
+                Foreground=live && got>=need ? Brushes.Aquamarine : Brushes.White,FontWeight=FontWeight.Bold });
+            row.Children.Add(pair);
+        }
+        return strip;
     }
 
     private Control LevelRow(int n)
@@ -296,7 +349,11 @@ public partial class CrystalsPage : BasePage
         Cell(1,header ? "Собрать" : Crystals.TargetAt(n).ToString(),Brushes.White);
         Cell(2,header ? "Алмазы" : $"+{Crystals.RewardAt(n)} ◆",Brushes.Aquamarine);
         Cell(3,header ? "Переход" : n<Crystals.LastLevel ? "+5 ϟ" : "—",Brushes.Wheat);
-        return new Border { Child=grid,Height=header ? 22 : 42,CornerRadius=new(11),
+        var content=new StackPanel { Spacing=3,VerticalAlignment=VerticalAlignment.Center };
+        content.Children.Add(grid);
+        bool extra=GoalTotalAt(n)>0;
+        if(extra) content.Children.Add(GoalStrip(n,false));
+        return new Border { Child=content,Height=header ? 22 : GoalTotalAt(n)>4 ? 86 : extra ? 62 : 42,CornerRadius=new(11),
             Background=header ? null : Brush.Parse(current ? "#176B70" : n<G.Level ? "#303357" : "#493C73"),
             BorderThickness=new(current ? 1 : 0),BorderBrush=Brushes.Aquamarine };
     }

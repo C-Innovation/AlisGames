@@ -21,6 +21,7 @@ public partial class FlasksPage : BasePage
     public FlasksPage(string file)
     {
         InitializeComponent();
+        GameLayout.Adapt(this,Surface);
         path=file;
         try { save=Workshop.Load(file); }
         catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException)

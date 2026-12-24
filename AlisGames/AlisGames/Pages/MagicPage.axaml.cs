@@ -32,6 +32,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
     {
         this.saveFile = saveFile;
         InitializeComponent();
+        GameLayout.Adapt(this,Surface);
         try { ViewModel.Game = Workshop.Load(saveFile); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {

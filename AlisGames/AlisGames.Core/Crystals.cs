@@ -15,6 +15,12 @@ public sealed class Crystals
     private readonly TimeProvider clock;
     private readonly Random rng;
     private readonly byte[] board=new byte[Count];
+    private readonly byte[] collected=new byte[6];
+    private int rules=12;
+    public int ShieldsRemoved { get; private set; }
+    public static int ShieldTargetAt(int level) => level>=15 && level%3==0 ? 1+(level-15)/15 : 0;
+    public int ShieldTarget => rules<12 ? 0 : ShieldTargetAt(Level);
+    public int GoalTotal => GoalCount+(ShieldTarget>0 ? 1 : 0);
     private long stamp;
     private long Now => clock.GetUtcNow().ToUnixTimeSeconds();
     public int Energy { get; private set; }=50;
@@ -26,13 +32,49 @@ public sealed class Crystals
     public static int RewardAt(int level) => (15+2*level+9)/10*10;
     public int Target => TargetAt(Level);
     public int Reward => RewardAt(Level);
-    public int Bonus => Math.Max(0,Progress-Target);
+    public static int GoalCountAt(int level) =>
+        level<8 || level%4==3 ? 0 : level<12 ? 1 : level<18 ? 2 :
+        3+((level-18)/6)%4;
+    public static int GoalColor(int level,int slot) => 1+(level/2+2+slot)%6;
+    public static int GoalAmount(int level,int slot) => Math.Max(6,level+(level+7)/8-5*slot);
+    public int RequiredColor(int slot) => rules==11 ? Math.Max(5,Level-5*slot) : GoalAmount(Level,slot);
+    public int GoalCount => rules switch
+    {
+        10 => 0,
+        11 => Level<8 || Level%2!=0 ? 0 : Level<12 ? 1 : Level<20 ? 2 : 3,
+        _ => GoalCountAt(Level)
+    };
+    public int Collected(int color) => collected[color-1];
+    public bool ColorsDone
+    {
+        get
+        {
+            for(int n=0;n<GoalCount;n++)
+                if(Collected(GoalColor(Level,n))<RequiredColor(n)) return false;
+            return true;
+        }
+    }
+    public int Bonus => Won ? Math.Max(0,Progress-Target) : 0;
     public int BonusEnergy => Bonus>0 ? 5 : 0;
-    public bool Won => Progress>=Target;
+    public bool Won => Progress>=Target && ColorsDone && ShieldsRemoved>=ShieldTarget;
     public int SecondsLeft => Energy>=MaxEnergy ? 0 : (int)Math.Clamp(300-(Now-stamp),0,300);
     public byte this[int i] => board[i];
     public static int Color(byte cell) => cell%10;
-    public static CrystalPower Power(byte cell) => (CrystalPower)(cell/10);
+    // A shield blocks a match, but keeps its color for prism effects.
+    public static bool Shielded(byte cell) => cell is >=41 and <=46;
+    public static CrystalPower Power(byte cell) => Shielded(cell) ? CrystalPower.None : (CrystalPower)(cell/10);
+    private static int MatchColor(byte cell) => Shielded(cell) ? 0 : Color(cell);
+
+    public int BuyPower(CrystalPower power)
+    {
+        if(Won || power==0 || !Enum.IsDefined(power) || Gems<Price(power)) return -1;
+        var choices=Enumerable.Range(0,Count).Where(i=>board[i] is >=1 and <=6).ToArray();
+        if(choices.Length==0) return -1;
+        int target=choices[rng.Next(choices.Length)];
+        board[target]+=(byte)(10*(int)power);
+        Gems-=Price(power);
+        return target;
+    }
     public static int Price(CrystalPower power) => power switch
     {
         CrystalPower.Flower=>25, CrystalPower.Star=>50, CrystalPower.Prism=>100,
@@ -77,11 +119,11 @@ public sealed class Crystals
     public void Reset()
     {
         Level=1;
-        Progress=0;
+        BeginRound();
+        Array.Clear(board);
         Energy=MaxEnergy;
         Gems=250;
         stamp=Now;
-        Waves.Clear();
         Deal();
     }
 
@@ -110,16 +152,20 @@ public sealed class Crystals
     private void BeginRound()
     {
         Progress=0;
+        Array.Clear(collected);
+        rules=12;
+        ShieldsRemoved=0;
         Waves.Clear();
     }
 
-    private byte Draw() => (byte)rng.Next(1,Level<16 ? 6 : 7);
+    private byte Draw() => (byte)rng.Next(1,Level<5 ? 6 : 7);
     private void Deal()
     {
         do
         {
             for(int i=0;i<Count;i++)
             {
+                if(Shielded(board[i])) continue;
                 byte c;
                 do c=Draw();
                 while ((i%Width>=2 && board[i-1]==c && board[i-2]==c) ||
@@ -136,12 +182,13 @@ public sealed class Crystals
 
     private bool LineAt(int i)
     {
-        int color=Color(board[i]);
+        int color=MatchColor(board[i]);
+        if(color==0) return false;
         foreach(int step in new[]{1,Width})
         {
             int length=1;
-            for(int j=i+step;j<Count && Adjacent(j-step,j) && Color(board[j])==color;j+=step) length++;
-            for(int j=i-step;j>=0 && Adjacent(j+step,j) && Color(board[j])==color;j-=step) length++;
+            for(int j=i+step;j<Count && Adjacent(j-step,j) && MatchColor(board[j])==color;j+=step) length++;
+            for(int j=i-step;j>=0 && Adjacent(j+step,j) && MatchColor(board[j])==color;j-=step) length++;
             if(length>=3) return true;
         }
         return false;
@@ -154,7 +201,7 @@ public sealed class Crystals
         foreach(int j in new[]{i+1,i+Width})
         {
             if(j>=Count || !Adjacent(i,j)) continue;
-            if(Color(board[i])==Color(board[j])) continue;
+            if(MatchColor(board[i])==MatchColor(board[j])) continue;
             Swap(i,j);
             bool valid=LineAt(i)||LineAt(j);
             Swap(i,j);
@@ -164,19 +211,15 @@ public sealed class Crystals
         return null;
     }
 
-    public bool Play(int a,int b,CrystalPower buy=CrystalPower.None)
+    public bool Play(int a,int b)
     {
         Recover();
         if(Won || Energy==0 || (uint)a>=Count || (uint)b>=Count) return false;
-        bool trigger=false;
-        if(buy!=0)
-        {
-            if(a!=b || !Enum.IsDefined(buy) || Gems<Price(buy)) return false;
-            Gems-=Price(buy);
-        }
-        else if(a==b)
+        int trigger=-1;
+        if(a==b)
         {
             if(Power(board[a])==0) return false;
+            trigger=a;
         }
         else
         {
@@ -184,18 +227,18 @@ public sealed class Crystals
             Swap(a,b);
             if(!LineAt(a) && !LineAt(b))
             {
-                if(Power(board[b])==0) { Swap(a,b); return false; }
-                trigger=true;
+                if(Power(board[b])!=0) trigger=b;
+                else { Swap(a,b); return false; }
             }
         }
         Energy--;
         Waves.Clear();
-        if(a==b || trigger) Resolve(new HashSet<int>{b},new(),buy);
+        if(trigger>=0) Resolve(new HashSet<int>{trigger},new());
         while(true)
         {
             var matches=Matches(Waves.Count==0 ? b : -1,Waves.Count==0 ? a : -1);
             if(matches.hit.Count==0) break;
-            Resolve(matches.hit,matches.spawn,CrystalPower.None);
+            Resolve(matches.hit,matches.spawn);
         }
         if (FindMove()==null) Deal();
         if (Won)
@@ -213,10 +256,11 @@ public sealed class Crystals
         foreach(int step in new[]{1,Width})
         for(int i=0;i<Count;i++)
         {
-            int color=Color(board[i]);
-            if(i>=step && Adjacent(i-step,i) && Color(board[i-step])==color) continue;
+            int color=MatchColor(board[i]);
+            if(color==0) continue;
+            if(i>=step && Adjacent(i-step,i) && MatchColor(board[i-step])==color) continue;
             int end=i+step;
-            while(end<Count && Adjacent(end-step,end) && Color(board[end])==color) end+=step;
+            while(end<Count && Adjacent(end-step,end) && MatchColor(board[end])==color) end+=step;
             if(end-i>=3*step) runs.Add(Enumerable.Range(0,(end-i)/step).Select(n=>i+n*step).ToHashSet());
         }
         var hit=new HashSet<int>();
@@ -245,7 +289,7 @@ public sealed class Crystals
         return (hit,spawn);
     }
 
-    private void Resolve(HashSet<int> hit,Dictionary<int,CrystalPower> spawn,CrystalPower buy)
+    private void Resolve(HashSet<int> hit,Dictionary<int,CrystalPower> spawn)
     {
         var before=(byte[])board.Clone();
         var effects=new List<(int,CrystalPower)>();
@@ -270,36 +314,62 @@ public sealed class Crystals
                 }
             }
             Expand(Power(board[i]));
-            Expand(buy);
-            buy=CrystalPower.None;
+
         }
-        foreach(int i in hit) board[i]=0;
+        foreach(int i in hit)
+        {
+            if(Shielded(board[i])) ShieldsRemoved++;
+            int slot=Color(board[i])-1;
+            if(!spawn.ContainsKey(i) && collected[slot]<byte.MaxValue) collected[slot]++;
+            board[i]=0;
+        }
         foreach(var (pos,power) in spawn) board[pos]=(byte)(Color(before[pos])+10*(int)power);
         int removed=hit.Count-spawn.Count;
         profile.Advance(DailyGoal.Crystals,removed);
         Progress+=removed;
         var cleared=(byte[])board.Clone();
+        int shields=board.Count(Shielded);
         for(int x=0;x<Width;x++)
         {
             int dest=Count-Width+x;
             for(int src=dest;src>=0;src-=Width)
                 if(board[src]!=0) { board[dest]=board[src]; dest-=Width; }
-            for(;dest>=0;dest-=Width) board[dest]=Draw();
+            for(;dest>=0;dest-=Width)
+            {
+                byte next=Draw();
+                if(Level>=15 && shields<6 && (shields==0 || rng.Next(100)<5))
+                {
+                    next+=40;
+                    shields++;
+                }
+                board[dest]=next;
+            }
         }
         Waves.Add(new(before,cleared,(byte[])board.Clone(),Progress,effects));
     }
 
+    public const int SaveSize=116;
     internal void Write(BinaryWriter w)
     {
         w.Write(Level); w.Write(Progress); w.Write(Energy); w.Write(Gems);
         w.Write(stamp); w.Write(Sound); w.Write(board);
+        w.Write((byte)rules); w.Write(collected); w.Write(ShieldsRemoved);
     }
-    internal void Read(BinaryReader r)
+    internal void Read(BinaryReader r,int version)
     {
         Level=r.ReadInt32(); Progress=r.ReadInt32(); Energy=r.ReadInt32(); Gems=r.ReadInt32();
         stamp=r.ReadInt64(); Sound=r.ReadBoolean();
         r.BaseStream.ReadExactly(board);
-        if(Level is <1 or >LastLevel || Progress<0 || Progress>1000000 || Energy<0 || Gems<0 ||
+        if(version>=11)
+        {
+            rules=version>=12 ? r.ReadByte() : r.ReadBoolean() ? 10 : Progress>0 ? 11 : 12;
+            r.BaseStream.ReadExactly(collected);
+            if(version>=12) ShieldsRemoved=r.ReadInt32();
+        }
+        else if(Progress>0) rules=10; // Keep the old objective for an unfinished round.
+        if(rules is <10 or >12 || ShieldsRemoved<0 || ShieldsRemoved>Progress ||
+           Level is <1 or >LastLevel || Progress<0 || Progress>1000000 || Energy<0 || Gems<0 ||
+           board.Count(Shielded)>6 || (Level<15 && board.Any(Shielded)) ||
            board.Any(c=>Color(c) is <1 or >6 || !Enum.IsDefined(Power(c))) ||
            Enumerable.Range(0,Count).Any(LineAt)) throw new InvalidDataException();
         Recover();
