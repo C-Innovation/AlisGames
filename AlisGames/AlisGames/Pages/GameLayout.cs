@@ -1,35 +1,42 @@
-using System;
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Layout;
 
 namespace AlisGames;
 
-// The four portrait boards share the same rows: wallet, goals, board, hints and tools.
-// Reuse controls across resizes so a drag or animation keeps the same visual parent.
+// Keep the same visual parents during resize, including while dragging a piece.
 internal static class GameLayout
 {
     public static void Adapt(BasePage page,Grid grid)
     {
-        var rows=grid.Children.Select(c=>(Control:c,Row:Grid.GetRow(c))).ToArray();
+        var rows=grid.Children.Select(c=>(Control:c,Row:Grid.GetRow(c),Alignment:c.VerticalAlignment)).ToArray();
         var original=grid.RowDefinitions;
         double gap=grid.RowSpacing;
-        bool wide=false;
+        int mode=0;
         page.SizeChanged+=(_,e)=>{
             var size=e.NewSize;
-            bool landscape=size.Width>=460 && size.Width>=1.16*size.Height;
-            if(landscape==wide) return;
-            wide=landscape;
-            grid.MaxWidth=wide ? 1230 : double.PositiveInfinity;
-            grid.ColumnDefinitions=new ColumnDefinitions(wide ? "1.1*,*" : "*");
-            grid.ColumnSpacing=wide ? 14 : 0;
-            grid.RowDefinitions=wide ? new RowDefinitions("*,Auto,Auto,Auto,Auto,*") : original;
-            grid.RowSpacing=wide ? 10 : gap;
-            foreach(var (control,row) in rows)
+            bool desktop=!System.OperatingSystem.IsAndroid() && size.Width>=460 && size.Width>=size.Height;
+            int next=!desktop ? 0 : size.Height<520 ? 1 : 2;
+            if(next==mode) return;
+            mode=next;
+            bool compact=mode==1;
+            grid.MaxWidth=desktop ? 1040 : double.PositiveInfinity;
+            grid.ColumnDefinitions=new ColumnDefinitions(desktop ? "*,*" : "*");
+            grid.ColumnSpacing=desktop ? 12 : 0;
+            grid.RowDefinitions=mode switch
             {
-                bool board=row==2;
-                Grid.SetColumn(control,wide && !board ? 1 : 0);
-                Grid.SetRow(control,!wide ? row : board ? 0 : row<2 ? row+1 : row);
-                Grid.SetRowSpan(control,wide && board ? 6 : 1);
+                1=>new RowDefinitions("Auto,*,Auto"),
+                2=>new RowDefinitions("Auto,*,Auto,Auto"),
+                _=>original
+            };
+            grid.RowSpacing=desktop ? 5 : gap;
+            foreach(var (control,row,alignment) in rows)
+            {
+                bool split=desktop && (row<2 || compact && row>=3);
+                Grid.SetColumn(control,split && (row==1 || row==4) ? 1 : 0);
+                Grid.SetColumnSpan(control,desktop && !split ? 2 : 1);
+                Grid.SetRow(control,!desktop ? row : row<2 ? 0 : compact && row==4 ? 2 : row-1);
+                control.VerticalAlignment=split ? VerticalAlignment.Center : alignment;
             }
         };
     }

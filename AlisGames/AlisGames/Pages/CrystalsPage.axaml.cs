@@ -224,7 +224,6 @@ public partial class CrystalsPage : BasePage
         if(G.Level<100) Say($"На новом уровне +5 ϟ, предел энергии {G.MaxEnergy+5}.");
         if(G.Level<100) ButtonFor("Следующий уровень",()=>{ if(G.Next()) { Commit(); Start(); } });
         else ButtonFor("Повторить уровень 100",()=>{ G.ReplayFinal(); Commit(); Start(); });
-        ButtonFor("Главное меню",()=>IoC.Application.GoToPage(ApplicationPage.Main));
     }
     private void BuyEnergy(object? sender,RoutedEventArgs e)
     {

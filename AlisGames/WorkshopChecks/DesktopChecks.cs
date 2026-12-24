@@ -29,7 +29,7 @@ internal static class DesktopChecks
         void Click(string name)
         {
             var b=window.GetVisualDescendants().OfType<Button>().First(b=>b.IsEffectivelyVisible &&
-                Avalonia.Automation.AutomationProperties.GetName(b)==name);
+                (Avalonia.Automation.AutomationProperties.GetName(b)==name || b.Content?.ToString()==name));
             Tap(b.TranslatePoint(new Point(b.Bounds.Width/2,b.Bounds.Height/2),window)!.Value);
         }
         void Capture(string key,int delay)
@@ -60,6 +60,38 @@ internal static class DesktopChecks
                 Capture(prefix+"merge",95);
                 if(board.Game[28]!=3) throw new Exception("Merge failed "+w);
 
+                if(w==900)
+                {
+                    var fixture=oldBoard(path,TimeProvider.System);
+                    fixture[4+35]=3;
+                    BitConverter.GetBytes(25).CopyTo(fixture,87);
+                    File.WriteAllBytes(path,fixture);
+                    var orderPage=new MagicPage(path);
+                    window.Content=orderPage;
+                    Wait(200);
+                    var order=orderPage.FindControl<StackPanel>("Orders")!.Children[0];
+                    Tap(order.TranslatePoint(new Point(35,35),window)!.Value);
+                    Wait(150);
+                    Click("Подтвердить");
+                    Capture("order-fade",220);
+                    var field=orderPage.FindControl<MagicBoard>("Board")!;
+                    if(!field.IsFading || Workshop.Load(path).Xp!=27 || orderPage.FindControl<ProgressBar>("Experience")!.Value!=27)
+                        throw new Exception("Order animation or XP failed");
+                    Capture("order-done",500);
+                    if(field.IsFading || !field.IsEffectivelyEnabled || !orderPage.FindControl<Grid>("Surface")!.IsHitTestVisible) throw new Exception("Board locked after order");
+
+                    fixture=oldBoard(path,TimeProvider.System);
+                    fixture[4+29]=fixture[4+30]=fixture[4+31]=49;
+                    File.WriteAllBytes(path,fixture);
+                    var trading=new MagicPage(path);
+                    window.Content=trading;
+                    Wait(200);
+                    Click("◆  +50");
+                    Capture("exchange-fade",230);
+                    if(!trading.FindControl<MagicBoard>("Board")!.IsFading || Workshop.Load(path).Gems!=300)
+                        throw new Exception("Exchange animation failed");
+                    Capture("exchange-done",500);
+                }
                 window.Content=new PairsPage();
                 Wait(180);
                 Click("Сложно");
@@ -93,6 +125,21 @@ internal static class DesktopChecks
                 if(gems.Game.Progress==0) throw new Exception("Crystal move failed "+w);
                 Capture(prefix+"refill",750*gems.Game.Waves.Count);
 
+                if(w==900)
+                {
+                    var won=new Workshop();
+                    while(!won.Crystals.Won)
+                    {
+                        var next=won.Crystals.FindMove()!.Value;
+                        if(!won.Crystals.Play(next.A,next.B)) throw new Exception("Crystal fixture");
+                    }
+                    won.Save(path);
+                    var victory=new CrystalsPage(path);
+                    window.Content=victory;
+                    Capture("crystal-victory",200);
+                    var choices=victory.FindControl<StackPanel>("Body")!.Children.OfType<Button>();
+                    if(choices.Single().Content?.ToString()!="Следующий уровень") throw new Exception("Victory choices");
+                }
                 var triples=new TriplesPage(path);
                 window.Content=triples;
                 Capture(prefix+"spin",330);

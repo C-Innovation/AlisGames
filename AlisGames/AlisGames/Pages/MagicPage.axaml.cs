@@ -39,6 +39,16 @@ public partial class MagicPage : BasePage<MagicViewModel>
             saveError = true;
         }
         Board.Game = G;
+        Board.FadeFinished+=()=>{
+            Surface.IsHitTestVisible=true;
+            if(pendingLevel>0)
+            {
+                Show($"Уровень {G.Level}!");
+                for(int level=pendingLevel;level<=G.Level;level++) Body.Children.Add(Prize(level));
+                pendingLevel=0;
+            }
+            else OfferNext();
+        };
         previousStars = G.Profile.Stars;
         Board.Changed += Update;
         Board.Cooling += Cooldown;
@@ -80,11 +90,13 @@ public partial class MagicPage : BasePage<MagicViewModel>
         if (saveError) Hint.Text = "Не удалось прочитать сохранение. Запись отключена.";
     }
 
+    private int pendingLevel;
     private TopLevel? host;
     private Action? refreshDialog;
     private void SystemBack(object? sender, RoutedEventArgs e)
     {
         e.Handled = true;
+        if(Board.IsFading) return;
         if (Shade.IsVisible) { Close(); return; }
         Show("Вернуться в главное меню?");
         Body.Children.Add(Text("Прогресс сохранится на этом устройстве."));
@@ -130,6 +142,8 @@ public partial class MagicPage : BasePage<MagicViewModel>
     {
         Audio.Symbol = G.Sound ? "Выключить звук" : "Включить звук";
         Rank.Content = G.Level == 100 ? "Ур. 100 ★" : $"Ур. {G.Level} · {G.Xp}/{G.Needed} XP";
+        Experience.Maximum=G.Needed;
+        Experience.Value=G.Level==100 ? G.Needed : G.Xp;
         Special.Content = $"◈ {G.Profile.Stars}";
         Balance.Text = $"◆ {G.Gems}";
         ToolTip.SetTip(Cards,$"Хранилище карт · Джокер ×{G.Jokers}");
@@ -162,6 +176,11 @@ public partial class MagicPage : BasePage<MagicViewModel>
         Board.InvalidateVisual();
         if (changed || Orders.Children.Count == 0) BuildOrders();
         offered.RemoveWhere(x => G.Amount(x) < 3);
+        if(!Board.IsFading) OfferNext();
+    }
+
+    private void OfferNext()
+    {
         if (!Shade.IsVisible && Triples.FirstOrDefault(x => !offered.Contains(x)) is > 0 and var triple)
             Offer(triple);
     }
@@ -201,6 +220,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
     {
         Close();
         Board.Selected = -1;
+        Surface.IsHitTestVisible=!Board.IsFading;
         Update(true);
     }
 
@@ -413,7 +433,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
             int old = G.Level;
             string earned = Reward(i);
             int before = G.Profile.Stars;
-            if (!G.Complete(i))
+            if (!Board.Consume(()=>G.Complete(i)))
             {
                 BuildOrders();
                 Order(i);
@@ -423,11 +443,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
             if (G.Sound) GameAudio.Play?.Invoke("order");
             Finish();
             Fireworks.ShowReward(earned + (G.Profile.Stars > before ? $"  +{G.Profile.Stars-before} ◈" : ""));
-            if (G.Level > old)
-            {
-                Show($"Уровень {G.Level}!");
-                for (int l=old+1;l<=G.Level;l++) Body.Children.Add(Prize(l));
-            }
+            if(G.Level>old) pendingLevel=old+1;
         },G.Ready(i));
     }
 
@@ -476,7 +492,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
         Show("Обменять три предмета?");
         Body.Children.Add(Icon(id,72));
         Body.Children.Add(Text("3 × " + Workshop.Name(id) + ". Можно закрыть окно и обменять позже."));
-        void Swap(bool energy) { if (G.Exchange(id, energy)) Finish(); }
+        void Swap(bool energy) { if (Board.Consume(()=>G.Exchange(id, energy))) Finish(); }
         Body.Children.Add(ActionButton("ϟ  +10", () => Swap(true),true));
         Body.Children.Add(ActionButton("◆  +50", () => Swap(false),true));
         foreach (int other in Triples.Where(x => x != id))

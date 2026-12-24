@@ -16,11 +16,16 @@
   </Style>
  </UserControl.Styles>
  <Grid Background="#201837">
-  <Grid x:Name="Surface" RowDefinitions="Auto,Auto,*,Auto" Margin="6" RowSpacing="5">
+  <Grid x:Name="Surface" RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="6" RowSpacing="5">
    <Viewbox StretchDirection="DownOnly">
     <StackPanel Orientation="Horizontal" Spacing="6">
      <local:GameButton Click="Back" Symbol="Главное меню"/>
-     <Button Click="Levels" x:Name="Rank" Foreground="#FFDC81"/>
+     <Grid VerticalAlignment="Center">
+      <Button Click="Levels" x:Name="Rank" HorizontalAlignment="Stretch" Foreground="#FFDC81" Padding="10,5,10,11"/>
+      <ProgressBar x:Name="Experience" Width="84" MinWidth="0" Height="5" MinHeight="0" VerticalAlignment="Bottom" Margin="10,0,10,5"
+                   Foreground="#63F2CF" Background="#231B45" CornerRadius="3" IsHitTestVisible="False"
+                   AutomationProperties.Name="Опыт до следующего уровня"/>
+     </Grid>
      <Button x:Name="Special" Click="SpecialTrade" Foreground="#FFB5F7" ToolTip.Tip="Обмен особых алмазов"/>
      <TextBlock x:Name="Balance" Foreground="#86E6FF" FontWeight="Bold"/>
      <TextBlock x:Name="Power" Foreground="#FFE38D" FontWeight="Bold"/>
@@ -32,9 +37,8 @@
     <StackPanel x:Name="Orders" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="7" Margin="0,0,0,5"/>
    </ScrollViewer>
    <Viewbox Grid.Row="2"><local:MagicBoard x:Name="Board" Width="700" Height="900"/></Viewbox>
-   <Grid Grid.Row="3" MaxWidth="610" RowDefinitions="42,44" RowSpacing="4">
-    <TextBlock x:Name="Hint" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" FontSize="13"/>
-    <Viewbox Grid.Row="1" StretchDirection="DownOnly">
+   <TextBlock Grid.Row="3" MaxWidth="610" Height="42" x:Name="Hint" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" FontSize="13"/>
+   <Viewbox Grid.Row="4" StretchDirection="DownOnly">
      <StackPanel Orientation="Horizontal" Spacing="6">
       <local:GameButton Click="Storage" Symbol="Склад" x:Name="Store"/>
       <local:GameButton x:Name="Cards" Symbol="Хранилище карт" Click="CardsDialog" Background="#753B99"/>
@@ -45,8 +49,7 @@
       <local:GameButton Click="Discard" x:Name="Remove" Background="#83385B" Symbol="Убрать"/>
       <local:GameButton Click="RestartGame" Symbol="Начать заново" Background="#813852"/>
      </StackPanel>
-    </Viewbox>
-   </Grid>
+   </Viewbox>
   </Grid>
   <Canvas x:Name="DragLayer" IsHitTestVisible="False"/>
   <Border x:Name="Shade" IsVisible="False" Background="#B5100A22" Padding="10">

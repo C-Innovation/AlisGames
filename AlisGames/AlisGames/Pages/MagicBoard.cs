@@ -68,6 +68,7 @@ public sealed class MagicBoard : Control
     {
         StopInput();
         flights.Clear();
+        fading.Clear();
         merged = Selected = -1;
         timer.Stop();
         InvalidateVisual();
@@ -255,6 +256,7 @@ public sealed class MagicBoard : Control
             }
         }
         DrawFlights(context);
+        DrawFading(context);
         if (dragging && draggedIcon==null)
         {
             using var offset = context.PushTransform(Matrix.CreateTranslation(position.X - 50, position.Y - 50));
@@ -287,6 +289,55 @@ public sealed class MagicBoard : Control
         timer.Start();
     }
 
+    private record Fading(int Cell,int Item,long Start);
+    private readonly System.Collections.Generic.List<Fading> fading=new();
+    public bool IsFading => fading.Count>0;
+    public event Action? FadeFinished;
+    private const int FadeDuration=480;
+
+    // Capture only successful transactions. A level-up may immediately fill a
+    // consumed cell with a generator, so compare IDs instead of testing for zero.
+    public bool Consume(Func<bool> transaction)
+    {
+        var before=new int[Workshop.Count];
+        for(int i=0;i<before.Length;i++) before[i]=Game[i];
+        if(!transaction()) return false;
+        long start=Environment.TickCount64;
+        for(int i=0;i<before.Length;i++)
+            if(before[i]!=0 && Game[i]!=before[i])
+            {
+                fading.Add(new(i,before[i],start));
+                start+=55;
+            }
+        timer.Start();
+        InvalidateVisual();
+        return true;
+    }
+
+    private void DrawFading(DrawingContext c)
+    {
+        long now=Environment.TickCount64;
+        foreach(var item in fading)
+        {
+            double t=Math.Clamp((now-item.Start)/(double)FadeDuration,0,1);
+            double scale=1+.16*Math.Sin(Math.PI*t)-t*t;
+            double x=item.Cell%7*100+50, y=item.Cell/7*100+50-24*t;
+            using var opacity=c.PushOpacity(1-t*t);
+            if(scale>.01)
+            {
+                using var move=c.PushTransform(Matrix.CreateTranslation(-50,-50)*
+                    Matrix.CreateScale(scale,scale)*Matrix.CreateTranslation(x,y));
+                MagicArt.Draw(c,item.Item);
+            }
+            for(int j=0;j<10;j++)
+            {
+                double a=j*Math.Tau/10+t, radius=24+39*t, s=5*Math.Sin(Math.PI*t);
+                c.DrawEllipse(j%2==0 ? Brushes.Gold : Brushes.Aquamarine,null,
+                    new Point(x+radius*Math.Cos(a),y+radius*Math.Sin(a)),s,s);
+            }
+        }
+    }
+
     private bool cooling;
     private record Flight(int From, int To, int Id, long Start);
     private readonly System.Collections.Generic.List<Flight> flights = new();
@@ -301,7 +352,9 @@ public sealed class MagicBoard : Control
         {
             flights.RemoveAll(f => Environment.TickCount64 - f.Start >= 370 || Game[f.To] != f.Id);
             if (Environment.TickCount64 - mergeTime >= 480) merged = -1;
-            if (flights.Count == 0 && merged < 0 && !cooling) timer.Stop();
+            if(fading.RemoveAll(item=>Environment.TickCount64-item.Start>=FadeDuration)>0 && !IsFading)
+                FadeFinished?.Invoke();
+            if (flights.Count == 0 && merged < 0 && !cooling && !IsFading) timer.Stop();
             cooling = false;
             InvalidateVisual();
         };
