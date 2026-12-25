@@ -2,13 +2,13 @@
 import random
 from pathlib import Path
 rng = random.Random(592)
-alphabet = 'ABCDEFGHIJKLMN'
+alphabet = 'ABCDEFGHIJKLMNOPQ'
 
 def solve(initial):
     seen=set()
     def visit(state, depth):
         key=tuple(sorted(state))
-        if key in seen or depth>68 or len(seen)>2500: return None
+        if key in seen or depth>(68 if level<=100 else 90) or len(seen)>2500: return None
         seen.add(key)
         if all(not s or len(s)==4 and len(set(s))==1 for s in state): return ''
         options=[]
@@ -30,8 +30,8 @@ def solve(initial):
 
 layouts=[]
 solutions=[]
-for level in range(1,101):
-    n=next(i+2 for i,limit in enumerate([2,3,5,8,12,18,26,37,54,100]) if level<=limit)
+for level in range(1,201):
+    n=next(i+2 for i,limit in enumerate([2,3,5,8,12,18,26,37,54,100,125,150,175,200]) if level<=limit)
     hidden=level>=10 and level%3!=0 or level>=55
     while True:
         deck=list(alphabet[:n]*4)

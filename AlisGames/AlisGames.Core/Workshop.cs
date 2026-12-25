@@ -20,20 +20,24 @@ public sealed partial class Workshop
         "Черника", "Вишня", "Виноград", "Яблоко", "Груша",
         "Кольцо", "Подвеска", "Диадема", "Корона", "Скипетр",
         "Дубовый лист", "Шишка", "Гриб", "Жёлудь", "Тыква",
-        "Серый след динозавра", "Коричневый след динозавра", "Зелёный след динозавра", "Оранжевый след динозавра", "Красный след динозавра"
+        "Серый след динозавра", "Коричневый след динозавра", "Зелёный след динозавра", "Оранжевый след динозавра", "Красный след динозавра",
+        "Джокер","Волшебный ящик","Кинжал","Короткий меч","Охотничий лук","Звёздный посох","Сабля",
+        "Лунный лук","Копьё света","Рунный меч","Посох дракона","Меч солнца",
+        "Кольчуга","Кираса","Латы","Рыцарский доспех","Солнечные доспехи"
     ];
 
-    public static int Family(int id) => id > 44 ? (id - 45) / 5 : (id - 1) / 11;
-    public static int Tier(int id) => id > 44 ? (id - 45) % 5 + 1 : (id - 1) % 11;
-    public static int Limit(int id) => id > 44 ? 5 : 10;
+    public const int Box=66, Scepter=54, BoxOrder=4;
+    public static int Family(int id) => id>=Box ? 4 : id > 44 ? (id - 45) / 5 : (id - 1) / 11;
+    public static int Tier(int id) => id>=77 ? id-76 : id>=Box ? id-Box : id > 44 ? (id - 45) % 5 + 1 : (id - 1) % 11;
+    public static int Limit(int id) => id is >44 and <=64 or >=77 ? 5 : 10;
     public static bool Source(int id) => id > 0 && Tier(id) == 0;
     public static string Name(int id) => id==Joker ? "Джокер" : Names[id - 1];
-    public static int SourceId(int family) => 1 + 11 * family;
-    public static int Secondary(int family) => 45 + 5 * family;
+    public static int SourceId(int family) => family==4 ? Box : 1 + 11 * family;
+    public static int Secondary(int family) => family==4 ? 77 : 45 + 5 * family;
 
     private readonly byte[] cells = new byte[Count];
     private readonly byte[] storage = new byte[10];
-    private readonly byte[] orders = new byte[8];
+    private readonly byte[] orders = new byte[10];
     private readonly Random random;
     private readonly TimeProvider clock;
     private long stamp;
@@ -44,6 +48,8 @@ public sealed partial class Workshop
     public int Needed => 60 + ((Level-1)*12 + 9)/10*10;
     public int Gems { get; private set; } = 250;
     public Crystals Crystals { get; private set; }
+    private Beads? beads;
+    public Beads Beads => beads ??= new Beads(Profile,clock);
     private Triples? triples;
     public Triples Triples => triples ??= new Triples(Profile,clock);
     public Flasks Flasks { get; private set; }
@@ -55,10 +61,10 @@ public sealed partial class Workshop
     public bool Sound { get; set; } = true;
     private readonly byte[] used = new byte[4];
     private readonly long[] readyAt = new long[4];
-    private readonly byte[] inherited = new byte[4];
-    public int Capacity(int f) => Rank(f) switch { 1 => 15, 2 => 20, 3 => 30, 4 => 45, 5 => 60, _ => 0 };
-    public int Remaining(int f) => (int)Math.Clamp(readyAt[f] - Now, 0, 60);
-    public int Available(int f) => Remaining(f) > 0 ? 0 : Capacity(f) - used[f];
+    private readonly byte[] ranks = new byte[4];
+    public int Capacity(int f) => Rank(f) switch { 1 => 15, 2 => 20, 3 => 30, 4 => 45, 5 => 60, 6 => 75, _ => 0 };
+    public int Remaining(int f) => f==4 ? 0 : (int)Math.Clamp(readyAt[f] - Now, 0, 60);
+    public int Available(int f) => NeedsMerge(f) || Remaining(f) > 0 ? 0 : Capacity(f) - used[f];
     public int SkipPrice(int f) => Remaining(f) switch { 0 => 0, <=30 => 50, _ => 100 };
     public bool Skip(int f)
     {
@@ -88,6 +94,7 @@ public sealed partial class Workshop
         Crystals = new Crystals(Profile,clock);
         Flasks = new Flasks(Profile,clock);
         stamp = Now;
+        ranks[3]=1;
         cells[13] = (byte)SourceId(3);
         Roll(0);
     }
@@ -109,14 +116,34 @@ public sealed partial class Workshop
         if (Energy >= MaxEnergy) stamp = Now;
     }
 
-    public static int RankAt(int f, int level) => f switch
+    private static readonly int[][] Promotions = [
+        [7,8,9,10,16,20], [10,11,12,13,17,21],
+        [3,4,5,6,15,19], [1,2,3,5,14,18]
+    ];
+    public static int RankAt(int f, int level)
     {
-        3 => level >= 5 ? 5 : Math.Min(3,level),
-        2 => Math.Clamp(level-2,0,4),
-        0 => Math.Clamp(level-6,0,4),
-        1 => Math.Clamp(level-9,0,4),
-        _ => throw new ArgumentOutOfRangeException(nameof(f))
-    };
+        int rank=0;
+        foreach(int unlock in Promotions[f])
+            if(level>=unlock) rank++;
+        return rank;
+    }
+
+    private int MinimumTier(int f) => Math.Clamp(Rank(f),2,5);
+
+    private void RaiseOrderFloors()
+    {
+        foreach(int i in OrderIndices)
+        for(int j=0;j<Length(i);j++)
+        {
+            int id=Request(i,j);
+            if(Family(id)==4) continue;
+            int delta=MinimumTier(Family(id))-Tier(id);
+            if(delta<=0) continue;
+            if(j==2) third[i]+=(byte)delta;
+            else orders[2*i+j]+=(byte)delta;
+        }
+    }
+
     public int OrderCount => Level switch { <3 => 1, <7 => 2, <10 => 3, _ => 4 };
     public int Cooldown(int f) => Rank(f) switch { 1 => 10, 2 => 20, 3 => 45, _ => 60 };
 
@@ -125,13 +152,27 @@ public sealed partial class Workshop
         2 => 25, 3 => 30, 4 => 40, 5 => 50, 6 => 70,
         _ => 10 * ((105 + 30 * (level - 7) + (level - 7) * (level - 7) / 2) / 10)
     };
-    public int Rank(int f) => Math.Max(inherited[f],RankAt(f,Level));
+    public int Rank(int f) => f==4 ? 6 : ranks[f];
+    public bool NeedsMerge(int f) => f<4 && Rank(f)>0 && Rank(f)<RankAt(f,Level);
+
+    // One pair per family. Later promotions wait for the preceding merge.
+    private void PlaceUpgrades()
+    {
+        for(int f=0;f<4;f++)
+        {
+            if(!NeedsMerge(f) || Amount(SourceId(f))>=2) continue;
+            int free=Array.IndexOf(cells,(byte)0);
+            if(free<0) break;
+            cells[free]=(byte)SourceId(f);
+        }
+    }
 
     public static byte Drop(int f, int rank, Random rng)
     {
         int start = rank >= 2 && rng.Next(100) < 30 ? Secondary(f) : SourceId(f) + 1;
         int roll = rng.Next(100);
-        int extra = rank switch { 3 when roll < 12 => 1, 5 when roll < 12 => 2, 5 when roll < 50 => 1, 4 when roll < 6 => 2,
+        int extra = rank switch { 6 when roll < 10 => 3, 6 when roll < 30 => 2, 6 when roll < 75 => 1,
+            3 when roll < 12 => 1, 5 when roll < 5 => 3, 5 when roll < 17 => 2, 5 when roll < 55 => 1, 4 when roll < 6 => 2,
             4 when roll < 36 => 1, _ => 0 };
         return (byte)(start + extra);
     }
@@ -139,11 +180,16 @@ public sealed partial class Workshop
     public int Generate(int from)
     {
         Recover();
-        if (IsClone(from) || !Source(cells[from]) || Full || Energy <= 0 || Remaining(Family(cells[from])) > 0) return -1;
+        if (IsClone(from) || !Source(cells[from]) || Full || Energy <= 0 ||
+            cells[from]!=Box && Available(Family(cells[from])) == 0) return -1;
         var free = Enumerable.Range(0, Count).Where(i => cells[i] == 0).ToArray();
         int target = free[random.Next(free.Length)], f = Family(cells[from]);
         cells[target] = Drop(f, Rank(f), random);
-        if (++used[f] >= Capacity(f))
+        if(f==4)
+        {
+            if(--charges[from]==0) { cells[from]=0; PlaceUpgrades(); }
+        }
+        else if (++used[f] >= Capacity(f))
         {
             used[f] = 0;
             readyAt[f] = Now + Cooldown(f);
@@ -155,23 +201,49 @@ public sealed partial class Workshop
     public bool Move(int from, int to)
     {
         byte item = cells[from];
-        if (IsClone(from) || IsClone(to) || from == to || item == 0) return false;
+        if(from==to || item==0) return false;
+        if(IsClone(from) || IsClone(to))
+        {
+            if(IsClone(from) && SecondsLeft(from)==0 || IsClone(to) && SecondsLeft(to)==0) return false;
+            (cells[from],cells[to])=(cells[to],cells[from]);
+            (charges[from],charges[to])=(charges[to],charges[from]);
+            (expires[from],expires[to])=(expires[to],expires[from]);
+            return true;
+        }
         if (CanMerge(from,to))
         {
+            if(Source(item))
+            {
+                int f=Family(item);
+                cells[from]=0;
+                ranks[f]++;
+                if(f==1 && ranks[f]==2) Roll(BoxOrder);
+                used[f]=0;
+                readyAt[f]=0;
+                PlaceUpgrades();
+                RaiseOrderFloors();
+                Profile.Advance(DailyGoal.Merge);
+                return true;
+            }
             byte baseItem = item==Joker ? cells[to] : item;
             cells[from] = 0;
             cells[to] = (byte)(baseItem+1);
+            PlaceUpgrades();
             TryClone(to,cells[to]);
             Profile.Advance(DailyGoal.Merge);
         }
         else if (item==cells[to] || (cells[to]!=0 && (item==Joker || cells[to]==Joker))) return false;
-        else (cells[from], cells[to]) = (cells[to], item);
+        else
+        {
+            (charges[from],charges[to])=(charges[to],charges[from]);
+            (cells[from], cells[to]) = (cells[to], item);
+        }
         return true;
     }
 
     public void Remove(int i)
     {
-        if (cells[i]!=Joker && !IsClone(i) && !Source(cells[i])) cells[i] = 0;
+        if (cells[i]!=Joker && !IsClone(i) && !Source(cells[i])) { cells[i] = 0; PlaceUpgrades(); }
     }
 
     public int Stored(int slot) => storage[slot];
@@ -198,22 +270,39 @@ public sealed partial class Workshop
             if (selected < 0 || cells[selected]==Joker || IsClone(selected) || cells[selected] == 0 || Source(cells[selected])) return false;
             storage[slot] = cells[selected];
             cells[selected] = 0;
+            PlaceUpgrades();
         }
         return true;
     }
 
     public int Amount(int id) => cells.Count(x => x == id);
-    public bool Exchange(int id, bool energy)
+    private readonly byte[] charges=new byte[Count];
+    public int Boxes {get;private set;}
+    public int Charges(int index)=>charges[index];
+    public bool HasBoxOrder=>Rank(1)>=2;
+    public int PlaceBox()
     {
-        if (id <= 44 || Tier(id) != 5 || Amount(id) < 3) return false;
-        for (int i = 0; i < 3; i++) cells[Array.IndexOf(cells, (byte)id)] = 0;
-        if (energy) RewardEnergy(10); else Gems += 50;
+        int cell=Array.IndexOf(cells,(byte)0);
+        if(Boxes==0 || cell<0) return -1;
+        Boxes--;
+        cells[cell]=Box;
+        charges[cell]=20;
+        return cell;
+    }
+    public bool Exchange(int id)
+    {
+        if(id is not (49 or 54 or 59 or 64 or 81) || Amount(id)<3) return false;
+        for(int i=0;i<3;i++) cells[Array.IndexOf(cells,(byte)id)]=0;
+        if(id==Scepter) Boxes++;
+        else { Gems+=100; RewardEnergy(10); }
+        Profile.Advance(DailyGoal.Orders);
+        PlaceUpgrades();
         return true;
     }
 
     public Workshop Restart() => new Workshop(random, clock)
     {
-        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, triples = this.triples, salt = this.salt, digest = this.digest, Sound = this.Sound
+        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, triples = this.triples, beads = this.beads, salt = this.salt, digest = this.digest, Sound = this.Sound
     };
 
     // Simulate on a copy so the quote and the actual transaction use identical cascades.
@@ -222,7 +311,7 @@ public sealed partial class Workshop
         int cost = 0;
         for (byte id = 1; id <= Names.Length; id++)
         {
-            if (Source(id) || Tier(id) == Limit(id)) continue;
+            if (id==Joker || Source(id) || Tier(id) == Limit(id)) continue;
             int first = -1;
             for (int i=0; i<field.Length; i++)
             {
@@ -244,7 +333,7 @@ public sealed partial class Workshop
     {
         var field = (byte[])cells.Clone();
         int cost = Resolve(field);
-        var lost = Enumerable.Range(0,OrderCount)
+        var lost = OrderIndices
             .Where(i => Ready(i) && Collected(i,field) < Length(i))
             .Select(i => i+1).ToArray();
         return (cost,lost);
@@ -256,19 +345,36 @@ public sealed partial class Workshop
         int cost = Resolve(field,merges);
         if (cost == 0 || cost != quoted || cost > Gems) return false;
         field.CopyTo(cells,0);
+        PlaceUpgrades();
         foreach (var (to,item) in merges) TryClone(to,item);
         Gems -= cost;
         Profile.Advance(DailyGoal.Merge,cost);
         return true;
     }
 
-    private readonly byte[] third = new byte[4];
-    private readonly byte[] energyMask = new byte[4];
+    private readonly byte[] third = new byte[5];
+    private readonly byte[] energyMask = new byte[5];
     private static readonly int[] GemRates = [0,0,1,3,5,10,20,50,75,100,250];
     private static readonly int[] EnergyRates = [0,0,1,2,3,4,5,6,8,10,25];
 
+    public System.Collections.Generic.IEnumerable<int> OrderIndices =>
+        HasBoxOrder ? Enumerable.Range(0,OrderCount).Append(BoxOrder) : Enumerable.Range(0,OrderCount);
+
     private void Roll(int index)
     {
+        if(index==BoxOrder)
+        {
+            energyMask[index]=(byte)random.Next(4);
+            orders[8]=(byte)(random.Next(4)==0 ? 76+random.Next(3,6) : Box+random.Next(3,Math.Min(10,5+Level/12)+1));
+            orders[9]=0;
+            if(random.Next(2)==1)
+            {
+                int family=random.Next(2)==0 ? 4 : random.Next(4);
+                if(Rank(family)==0) family=4;
+                orders[9]=(byte)(SourceId(family)+random.Next(family==4 ? 3 : MinimumTier(family),7));
+            }
+            return;
+        }
         int max = Math.Min(10,4 + index * 3);
         var families = Enumerable.Range(0,4).Where(f => Rank(f)>0).ToArray();
         int length = random.Next(10) == 0 ? 3 : 2;
@@ -278,7 +384,8 @@ public sealed partial class Workshop
         {
             int f = families[random.Next(families.Length)];
             // Roll difficulty before choosing a collection so unlocks never bias the tier.
-            int tier = random.Next(2, max + 1);
+            int min = MinimumTier(f);
+            int tier = random.Next(min, Math.Max(min,max) + 1);
             bool side = random.Next(5) == 0 && tier <= 5 && Rank(f) > 1;
             byte id = (byte)((side ? Secondary(f) - 1 : SourceId(f)) + tier);
             if (j == 2) third[index] = id;
@@ -286,7 +393,7 @@ public sealed partial class Workshop
         }
     }
 
-    public int Length(int i) => third[i] == 0 ? 2 : 3;
+    public int Length(int i) => i==BoxOrder ? (orders[9]==0 ? 1 : 2) : third[i] == 0 ? 2 : 3;
     public int Request(int i, int j) => j == 2 ? third[i] : orders[2 * i + j];
     // Each slot needs a separate copy, even if two or three requests are identical.
     private bool Ready(int i, int j, byte[] field)
@@ -297,13 +404,13 @@ public sealed partial class Workshop
     public bool Ready(int i, int j) => Ready(i,j,cells);
     private int Collected(int i, byte[] field) => Enumerable.Range(0,Length(i)).Count(j => Ready(i,j,field));
     public int Collected(int i) => Collected(i,cells);
-    public bool Ready(int i) => i>=0 && i<OrderCount && Collected(i) == Length(i);
+    public bool Ready(int i) => (i==BoxOrder ? HasBoxOrder : i>=0 && i<OrderCount) && Collected(i) == Length(i);
     public bool GivesEnergy(int i,int j) => (energyMask[i] & (1<<j)) != 0;
-    public int ItemReward(int i,int j) => (GivesEnergy(i,j) ? EnergyRates : GemRates)[Tier(Request(i,j))];
+    public int ItemReward(int i,int j) => (i==BoxOrder ? 3 : 1)* (GivesEnergy(i,j) ? EnergyRates : GemRates)[Tier(Request(i,j))];
     public int Bonus(int i, bool energy=false) => Enumerable.Range(0,Length(i))
         .Where(j => GivesEnergy(i,j)==energy).Sum(j => ItemReward(i,j));
     private static readonly int[] XpRates = [0,0,1,2,3,4,5,6,8,10,12];
-    public int Points(int i) => Enumerable.Range(0,Length(i)).Sum(j => XpRates[Tier(Request(i,j))]);
+    public int Points(int i) => (i==BoxOrder ? 3 : 1)* Enumerable.Range(0,Length(i)).Sum(j => XpRates[Tier(Request(i,j))]);
 
     public bool Complete(int i)
     {
@@ -319,7 +426,11 @@ public sealed partial class Workshop
             Level++;
             for (int f=0; f<4; f++)
                 if (RankAt(f,Level)==1 && !cells.Contains((byte)SourceId(f)))
+                {
+                    ranks[f]=1;
                     cells[Array.IndexOf(cells,(byte)0)] = (byte)SourceId(f);
+                }
+            PlaceUpgrades();
             for (int n=oldCount; n<OrderCount; n++) Roll(n);
             if (Level%5==0) Jokers++;
             Gems += LevelGems(Level);
@@ -328,6 +439,7 @@ public sealed partial class Workshop
         if (Level == 100) Xp = 0;
         Profile.Advance(DailyGoal.Orders);
         Roll(i);
+        RaiseOrderFloors();
         return true;
     }
 }

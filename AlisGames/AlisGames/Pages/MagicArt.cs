@@ -21,7 +21,7 @@ public sealed class MagicArt : Control
     private static readonly FormattedText[] Labels = Enumerable.Range(0,11).Select(i =>
         new FormattedText(i==0 ? "+" : i.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold), 21, Brushes.White)).ToArray();
-    private static readonly Lazy<Bitmap>[] Sheets = Enumerable.Range(0,4).Select(f =>
+    private static readonly Lazy<Bitmap>[] Sheets = Enumerable.Range(0,5).Select(f =>
         new Lazy<Bitmap>(() =>
         {
             using var stream = AssetLoader.Open(new Uri($"avares://AlisGames/Assets/Workshop/family{f}.png"));
@@ -30,7 +30,7 @@ public sealed class MagicArt : Control
 
     // Guides in a normalized 360-unit image. Keep gutters outside adjacent sprites.
     private static readonly int[][] Rows = [
-        [0,88,175,267,360], [0,90,180,268,360], [0,90,180,270,360], [0,93,181,270,360]
+        [0,88,175,267,360], [0,90,180,268,360], [0,90,180,270,360], [0,93,181,270,360], [0,90,180,269,360]
     ];
 
     public override void Render(DrawingContext c)
@@ -63,16 +63,26 @@ public sealed class MagicArt : Control
             return;
         }
         int f = Workshop.Family(id), tier = Workshop.Tier(id);
-        if (rank>0 && Workshop.Source(id))
+        if (rank>0 && f!=4 && Workshop.Source(id))
             GeneratorArt.Draw(c,f,rank);
         else
         {
-            int index = id > 44 ? tier+10 : tier, row = index/4, col = index%4;
+            int index = f==4 ? id-Workshop.Box : id > 44 ? tier+10 : tier;
+            int row = index/4, col = index%4;
             var sheet = Sheets[f].Value;
             double sx = sheet.Size.Width/360, sy = sheet.Size.Height/360;
             int top = Rows[f][row], bottom = Rows[f][row+1];
             var source = new Rect((col*90+1)*sx,(top+1)*sy,88*sx,(bottom-top-2)*sy);
-            c.DrawImage(sheet,source,new Rect(3,2,94,94));
+            // Keep the sculpted three-toed fossils from the original sprite sheet.
+            if(id is >=61 and <=64)
+            {
+                var (sxPrint,syPrint,angle)=tier switch {
+                    2=>(.84,1d,-.10), 3=>(1d,.85,.08), 4=>(.92,1d,.11), _=>(1d,1d,0d) };
+                using var pose=c.PushTransform(Matrix.CreateTranslation(-50,-50)*
+                    Matrix.CreateScale(sxPrint,syPrint)*Matrix.CreateRotation(angle)*Matrix.CreateTranslation(50,50));
+                c.DrawImage(sheet,source,new Rect(3,2,94,94));
+            }
+            else c.DrawImage(sheet,source,new Rect(3,2,94,94));
         }
         if (!badge) return;
         void Tag(int value, int x, int y, IBrush bg)

@@ -3,12 +3,12 @@ using System.IO;
 
 namespace AlisGames.Core;
 
-public enum DailyGoal { Merge, Orders, Pairs, Victory, Crystals, Powers, Triples, TripleLevel }
+public enum DailyGoal { Merge, Orders, Pairs, Victory, Crystals, Powers, Triples, TripleLevel, Beads, BeadLevel }
 
 public sealed class GameProfile
 {
     private readonly TimeProvider clock;
-    private readonly byte[] counts = new byte[8];
+    private readonly byte[] counts = new byte[10];
     private readonly long[] bestTimes = new long[3];
     private readonly int[] bestMoves = new int[3];
     private int day;
@@ -53,7 +53,8 @@ public sealed class GameProfile
             DailyGoal.Crystals => 60 + day%3*15,
             DailyGoal.Powers => 3,
             DailyGoal.Triples => 8+day%3*2,
-            DailyGoal.TripleLevel => 1,
+            DailyGoal.TripleLevel or DailyGoal.BeadLevel => 1,
+            DailyGoal.Beads => 12+day%3*3,
             _ => throw new ArgumentOutOfRangeException(nameof(goal))
         };
     }
@@ -62,7 +63,7 @@ public sealed class GameProfile
         DailyGoal.Merge => 1, DailyGoal.Orders => 3,
         DailyGoal.Pairs => 2, DailyGoal.Victory => 4,
         DailyGoal.Crystals => 2, DailyGoal.Powers => 3,
-        DailyGoal.Triples => 2, DailyGoal.TripleLevel => 3,
+        DailyGoal.Triples or DailyGoal.Beads => 2, DailyGoal.TripleLevel or DailyGoal.BeadLevel => 3,
         _ => throw new ArgumentOutOfRangeException(nameof(goal))
     };
     public int Progress(DailyGoal goal)
@@ -96,7 +97,7 @@ public sealed class GameProfile
     }
 
     internal const int Size = 50;
-    internal void Write(BinaryWriter w,bool triples)
+    internal void Write(BinaryWriter w,bool triples,bool beads)
     {
         Refresh();
         w.Write(day);
@@ -106,8 +107,9 @@ public sealed class GameProfile
         w.Write(WorkshopStarted);
         for (int i=0;i<3;i++) { w.Write(bestTimes[i]); w.Write(bestMoves[i]); }
         w.Write(counts,4,triples ? 4 : 2);
+        if(beads) w.Write(counts,8,2);
     }
-    internal void Read(BinaryReader r,int version)
+    internal void Read(BinaryReader r,int version,bool beads)
     {
         day=r.ReadInt32();
         Stars=r.ReadInt32();
@@ -122,6 +124,7 @@ public sealed class GameProfile
         }
         if (Stars<0 || day<0 || day>DateOnly.MaxValue.DayNumber) throw new InvalidDataException();
         if (version>=10) r.BaseStream.ReadExactly(counts.AsSpan(4,version>=14 ? 4 : 2));
+        if(beads) r.BaseStream.ReadExactly(counts.AsSpan(8,2));
         Refresh();
     }
 }

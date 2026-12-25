@@ -21,10 +21,10 @@ internal sealed class Program
     private static extern int mciSendString(string command, IntPtr result, int length, IntPtr window);
 
     private static int voice;
-    private static bool PlayPour(string path)
+    private static bool PlayVoice(string path)
     {
         // Independent wave devices keep simultaneous streams and reward sounds separate.
-        string alias = "flask" + (voice++ % 8);
+        string alias = "alisfx" + (voice++ % 8);
         static int Send(string command) => mciSendString(command, IntPtr.Zero, 0, IntPtr.Zero);
         Send($"close {alias}");
         return Send($"open \"{path}\" type waveaudio alias {alias}") == 0 &&
@@ -37,16 +37,23 @@ internal sealed class Program
         if (OperatingSystem.IsWindows())
         {
             var paths = new System.Collections.Generic.Dictionary<string,string>();
-            GameAudio.Play = name =>
+            // Serialize MCI opens off the rendering thread. Each voice has its own tail.
+            var queue=new System.Collections.Concurrent.BlockingCollection<string>(8);
+            GameAudio.Play=name=>queue.TryAdd(name);
+            var player=new System.Threading.Thread(()=>
             {
-                try
+                foreach(string name in queue.GetConsumingEnumerable())
                 {
-                    if (!paths.TryGetValue(name, out var path)) paths[name] = path = GameAudio.FileFor(name);
-                    if (name.StartsWith("pour", StringComparison.Ordinal) && PlayPour(path)) return;
-                    PlaySound(path, IntPtr.Zero, 0x20003);
+                    try
+                    {
+                        if (!paths.TryGetValue(name, out var path)) paths[name] = path = GameAudio.FileFor(name);
+                        if (PlayVoice(path)) continue;
+                        PlaySound(path, IntPtr.Zero, 0x20003);
+                    }
+                    catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
                 }
-                catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
-            };
+            }) { IsBackground=true, Name="AlisGames audio" };
+            player.Start();
         }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

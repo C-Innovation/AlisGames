@@ -7,24 +7,24 @@
 		дописывайте его в оба файла.
 	-->
 
-	<Color x:Key="Theme_BackgroundMain">#686868</Color>
+	<Color x:Key="Theme_BackgroundMain">#211940</Color>
 	<SolidColorBrush x:Key="Theme_BackgroundMainBrush" Color="{StaticResource Theme_BackgroundMain}" />
 
-	<Color x:Key="Theme_BackgroundSecondary">#484848</Color>
+	<Color x:Key="Theme_BackgroundSecondary">#382C59</Color>
 	<SolidColorBrush x:Key="Theme_BackgroundSecondaryBrush" Color="{StaticResource Theme_BackgroundSecondary}" />
 
-	<Color x:Key="Theme_ForegroundMain">#efefef</Color>
+	<Color x:Key="Theme_ForegroundMain">#FFF9EF</Color>
 	<SolidColorBrush x:Key="Theme_ForegroundMainBrush" Color="{StaticResource Theme_ForegroundMain}" />
 
-	<Color x:Key="Theme_ForegroundSecondary">#bdbdbd</Color>
+	<Color x:Key="Theme_ForegroundSecondary">#D8CDEF</Color>
 	<SolidColorBrush x:Key="Theme_ForegroundSecondaryBrush" Color="{StaticResource Theme_ForegroundSecondary}" />
 
-	<Color x:Key="Theme_TitleBackground">#484848</Color>
+	<Color x:Key="Theme_TitleBackground">#30254F</Color>
 	<SolidColorBrush x:Key="Theme_TitleBackgroundBrush" Color="{StaticResource Theme_TitleBackground}" />
 
-	<Color x:Key="Theme_Border">#9a9a9a</Color>
+	<Color x:Key="Theme_Border">#79689F</Color>
 	<SolidColorBrush x:Key="Theme_BorderBrush" Color="{StaticResource Theme_Border}" />
 
-	<Color x:Key="Theme_Accent">#45b6e5</Color>
+	<Color x:Key="Theme_Accent">#FFDB87</Color>
 	<SolidColorBrush x:Key="Theme_AccentBrush" Color="{StaticResource Theme_Accent}" />
 </ResourceDictionary>

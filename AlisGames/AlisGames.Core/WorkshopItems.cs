@@ -29,6 +29,7 @@ public sealed partial class Workshop
         if (i<0 || i>=Count || cells[i]!=Joker) return false;
         cells[i]=0;
         Jokers++;
+        PlaceUpgrades();
         return true;
     }
 
@@ -38,6 +39,8 @@ public sealed partial class Workshop
     public bool CanMerge(int from,int to)
     {
         if (from==to) return false;
+        if (Source(cells[from]) && !IsClone(from))
+            return cells[from]==cells[to] && NeedsMerge(Family(cells[from]));
         if (cells[from]==Joker) return CanUpgrade(to);
         if (cells[to]==Joker) return CanUpgrade(from);
         return cells[from]==cells[to] && CanUpgrade(from);
@@ -73,6 +76,7 @@ public sealed partial class Workshop
                 expires[i]=0;
                 changed=true;
             }
+        if(changed) PlaceUpgrades();
         return changed;
     }
 

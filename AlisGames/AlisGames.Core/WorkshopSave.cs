@@ -46,6 +46,13 @@ public sealed partial class Workshop
         return true;
     }
 
+    public bool RefillBeads(string password,int attempts,int gems)
+    {
+        if(attempts is <0 or >AttemptGame.MaxAttempts || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
+        Beads.AddResources(attempts,gems);
+        return true;
+    }
+
     public bool RefillFlasks(string password,int attempts,int gems)
     {
         if (attempts is <0 or >Flasks.MaxAttempts || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
@@ -58,7 +65,9 @@ public sealed partial class Workshop
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         using (var w = new BinaryWriter(File.Create(path + ".tmp")))
         {
-            w.Write(triples==null ? 12 : 14);
+            int format=beads==null ? (triples==null ? 15 : 16) : (triples==null ? 19 : 20);
+            bool extended=HasBoxOrder || Boxes>0 || cells.Any(x=>(x&127)>=Box) || storage.Any(x=>x>=Box) || Flasks.HasMoreScores;
+            w.Write(extended ? format+6 : format);
             w.Write(cells);
             w.Write(storage);
             w.Write(orders,0,6);
@@ -70,11 +79,11 @@ public sealed partial class Workshop
             w.Write(stamp);
             w.Write(Sound);
             w.Write(used);
-            w.Write(inherited);
+            w.Write(ranks);
             foreach (long at in readyAt) w.Write(at);
             w.Write(third,0,3);
             w.Write(energyMask,0,3);
-            Profile.Write(w,triples!=null);
+            Profile.Write(w,triples!=null,beads!=null);
             Flasks.Write(w);
             Crystals.Write(w);
             // Append the new fields after the v7 board so older layouts remain readable.
@@ -85,6 +94,15 @@ public sealed partial class Workshop
             for (int i=0; i<Count; i++)
                 if (IsClone(i)) w.Write(expires[i]);
             triples?.Write(w);
+            beads?.Write(w);
+            if(extended)
+            {
+                Flasks.WriteScores(w);
+                w.Write(Boxes);
+                w.Write(charges);
+                w.Write(orders,8,2);
+                w.Write(energyMask[BoxOrder]);
+            }
             w.Write(salt);
             w.Write(digest);
         }
@@ -98,6 +116,7 @@ public sealed partial class Workshop
         g.Profile.WorkshopStarted = true;
         using var stream = File.OpenRead(path);
         using var r = new BinaryReader(stream);
+        bool extended=false, manual=false, hasBeads=false;
         int version = 1;
         if (stream.Length == Count)
         {
@@ -116,6 +135,15 @@ public sealed partial class Workshop
         {
             if (stream.Length < 4) throw new InvalidDataException();
             version = r.ReadInt32();
+            // 15/16 use the 12/14 payload with actual ranks in the legacy rank slots.
+            extended=version is 21 or 22 or 25 or 26;
+            if(extended) version-=6;
+            bool multiple=version is 19 or 20;
+            if(multiple) version-=2;
+            hasBeads=version is 17 or 18;
+            if(hasBeads) version-=2;
+            manual=version is 15 or 16;
+            if(manual) version=version==15 ? 12 : 14;
             if (!(version == 2 && stream.Length is 111 or 159 ||
                   version == 3 && stream.Length is 152 or 200 ||
                   version == 4 && stream.Length is 158 or 206 ||
@@ -136,18 +164,18 @@ public sealed partial class Workshop
             {
                 g.Sound = r.ReadBoolean();
                 stream.ReadExactly(g.used);
-                stream.ReadExactly(g.inherited);
+                stream.ReadExactly(g.ranks);
                 for (int f = 0; f < 4; f++)
                 {
                     g.readyAt[f] = r.ReadInt64();
-                    if (g.inherited[f] > 4) throw new InvalidDataException();
+                    if (g.ranks[f] > (manual ? 6 : 4)) throw new InvalidDataException();
                 }
             }
             else
             {
                 // Keep upgrades already awarded by the earlier, faster first four levels.
                 for (int f = 0; f < 4; f++)
-                    if (g.Level >= 2 + f) g.inherited[f] = 2;
+                    if (g.Level >= 2 + f) g.ranks[f] = 2;
             }
             if (version >= 4)
             {
@@ -164,7 +192,7 @@ public sealed partial class Workshop
                 // Stable rewards until the first move saves the migrated version.
                 for (int i=0; i<3; i++) g.energyMask[i]=(byte)((g.orders[2*i]+g.orders[2*i+1])%4);
             }
-            if (version >= 5) g.Profile.Read(r,version);
+            if (version >= 5) g.Profile.Read(r,version,multiple);
             if (version >= 6) g.Flasks.Read(r,version);
             if (version>=10) g.Crystals.Read(r,version);
             if (version < 6 && !g.Profile.WorkshopStarted && g.Gems==0) g.Gems=250;
@@ -180,6 +208,19 @@ public sealed partial class Workshop
                     if (g.IsClone(i)) g.expires[i]=r.ReadInt64();
             }
             if(version>=13) g.Triples.Read(r,version);
+            if(hasBeads) g.Beads.Read(r,multiple);
+            if(extended)
+            {
+                g.Flasks.ReadScores(r);
+                g.Boxes=r.ReadInt32();
+                stream.ReadExactly(g.charges);
+                stream.ReadExactly(g.orders.AsSpan(8,2));
+                g.energyMask[BoxOrder]=r.ReadByte();
+                if(g.Boxes<0 || g.energyMask[BoxOrder]>3 ||
+                    g.HasBoxOrder && (g.orders[8] is <69 or >81 || Tier(g.orders[8])<3 ||
+                    g.orders[9]!=0 && (g.orders[9] is >81 or Joker || Tier(g.orders[9])<2)))
+                    throw new InvalidDataException();
+            }
             if (stream.Length-stream.Position is not (0 or 48)) throw new InvalidDataException();
             if (stream.Position < stream.Length)
             {
@@ -188,7 +229,7 @@ public sealed partial class Workshop
             }
             if (g.Level is < 1 or > 100 || g.Slots is < 2 or > 10 || g.Energy < 0 ||
                 g.Xp < 0 || g.Gems < 0 || g.stamp < 0 ||
-                g.storage.Any(x => Source(x) || x > 64) ||
+                g.storage.Any(x => Source(x) || x==Joker || x > (extended ? 81 : 64)) ||
                 g.orders.Take(version<8 ? 6 : 2*g.OrderCount).Any(x => x is 0 or > 64 || Tier(x)<2))
                 throw new InvalidDataException();
         }
@@ -198,16 +239,36 @@ public sealed partial class Workshop
             for (int f=0; f<4; f++)
             {
                 int oldRank = 1 + Enumerable.Range(0,3).Count(n => g.Level >= 2+2*f+8*n);
-                g.inherited[f]=(byte)Math.Max(oldRank,g.inherited[f]);
+                g.ranks[f]=(byte)Math.Max(oldRank,g.ranks[f]);
             }
             if (g.OrderCount==4) g.Roll(3);
         }
         for (int i=0; i<Count; i++)
-            if (g[i]>64 && (version<9 || g.cells[i]!=Joker) || (g.IsClone(i) && (version<8 || Tier(g[i])<2)))
+            if (g[i]>(extended ? 81 : 65) || g[i]==Joker && (version<9 || g.IsClone(i)) ||
+                (g[i]==Box ? g.charges[i] is 0 or >20 : g.charges[i]!=0) || (g.IsClone(i) && (version<8 || Tier(g[i])<2)))
                 throw new InvalidDataException();
+        if(!manual)
+        {
+            int[] formerFifth=[25,30,20,15], formerSixth=[60,70,50,40];
+            for(int f=0;f<4;f++)
+            {
+                int awarded=g.Level>=formerSixth[f] ? 6 : g.Level>=formerFifth[f] ? 5 : Math.Min(4,RankAt(f,g.Level));
+                g.ranks[f]=(byte)Math.Max(g.ranks[f],awarded);
+            }
+        }
+        // Old treasury held 60 charges at levels 5–14. Keep at least one available.
+        if(!manual && g.Level is >=5 and <15 && g.used[3] is >=45 and <60)
+            g.used[3]=(byte)(g.used[3]*45/60);
+        if(!extended && g.HasBoxOrder) g.Roll(BoxOrder);
+        g.RaiseOrderFloors();
         for (int f=0; f<4; f++)
-            if (g.Amount(SourceId(f)) != (g.Rank(f)>0 ? 1 : 0) ||
+        {
+            int count=g.Amount(SourceId(f));
+            if (g.Rank(f)==0 && RankAt(f,g.Level)>0 || g.Rank(f)>Math.Max(4,RankAt(f,g.Level)) ||
+                count!=(g.Rank(f)>0 ? 1 : 0) && !(manual && count==2 && g.NeedsMerge(f)) ||
                 g.used[f]>=Math.Max(1,g.Capacity(f))) throw new InvalidDataException();
+        }
+        g.PlaceUpgrades();
         g.ExpireClones();
         g.Recover();
         return g;

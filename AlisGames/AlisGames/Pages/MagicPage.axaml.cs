@@ -15,15 +15,15 @@ namespace AlisGames;
 
 public partial class MagicPage : BasePage<MagicViewModel>
 {
-    internal static readonly string SavePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlisGames", "magic-v1.bin");
+    internal static string SavePath => PlayerProfiles.Local.SavePath;
     private Workshop G => ViewModel.Game;
     private int Selected => Board.Selected < 0 ? 0 : G[Board.Selected];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool saveError;
     private int previousStars;
-    private readonly HashSet<int> offered = new();
-    private IEnumerable<int> Triples => Enumerable.Range(45,20).Where(i => Tier(i) == 5 && G.Amount(i) >= 3);
+    private int[] previousTrades=[];
+    private DispatcherTimer? slide;
+    private IEnumerable<int> Triples => new[]{49,54,59,64,81}.Where(i => Tier(i) == 5 && G.Amount(i) >= 3);
 
     private readonly string saveFile;
     public MagicPage() : this(SavePath) { }
@@ -47,11 +47,11 @@ public partial class MagicPage : BasePage<MagicViewModel>
                 for(int level=pendingLevel;level<=G.Level;level++) Body.Children.Add(Prize(level));
                 pendingLevel=0;
             }
-            else OfferNext();
         };
         previousStars = G.Profile.Stars;
         Board.Changed += Update;
         Board.Cooling += Cooldown;
+        Board.NoEnergy += () => Fireworks.ShowNotice("нет энергии");
         Board.NoSpace += () => Fireworks.ShowNotice("На поле нет места");
         Board.StorageTarget = Store;
         Board.DragLayer = DragLayer;
@@ -69,7 +69,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
         Board.CloneTapped += CloneDialog;
         timer.Tick += (_, _) =>
         {
-            if (G.ExpireClones()) Update(true);
+            if (G.ExpireClones()) { Board.CancelExpiredDrag(); Update(true); }
             if (G.Recover()) Stats();
             if (Source(Selected) && !saveError && !G.Full) Hint.Text = SourceInfo(Selected);
             Board.InvalidateVisual();
@@ -132,7 +132,11 @@ public partial class MagicPage : BasePage<MagicViewModel>
 
     private string SourceInfo(int id)
     {
+        if(id==Box) return $"Волшебный ящик · зарядов {G.Charges(Board.Selected)}/20";
         int f = Family(id), wait = G.Remaining(f);
+        if(G.NeedsMerge(f)) return G.Amount(id)==2
+            ? $"{Workshop.Name(id)} · соедините два одинаковых генератора для улучшения"
+            : "Освободите клетку для второго генератора.";
         if (wait > 0) return $"Перезарядка · {wait} с · нажмите для ускорения";
         return G.Energy == 0 ? "Нет энергии. +1 каждую минуту." :
             $"{Workshop.Name(id)} · ур. {G.Rank(f)} · {G.Available(f)}/{G.Capacity(f)} · нажмите или удерживайте";
@@ -146,7 +150,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
         Experience.Value=G.Level==100 ? G.Needed : G.Xp;
         Special.Content = $"◈ {G.Profile.Stars}";
         Balance.Text = $"◆ {G.Gems}";
-        ToolTip.SetTip(Cards,$"Хранилище карт · Джокер ×{G.Jokers}");
+        ToolTip.SetTip(Cards,$"Джокер ×{G.Jokers} · Волшебный ящик ×{G.Boxes}");
         Power.Text = $"ϟ {G.Energy}/{G.MaxEnergy}";
         ToolTip.SetTip(Store, $"Склад {Enumerable.Range(0,G.Slots).Count(i => G.Stored(i)!=0)}/{G.Slots}");
     }
@@ -165,8 +169,12 @@ public partial class MagicPage : BasePage<MagicViewModel>
         Stats();
         int id = Selected;
         Remove.IsVisible = id > 0 && id!=Joker && !Source(id);
-        Trade.IsVisible = Triples.Any();
         Hint.Text = saveError ? "Запись недоступна. Изменения не сохранятся." :
+            Source(id) && G.NeedsMerge(Family(id)) ? SourceInfo(id) :
+            id==0 && Enumerable.Range(0,4).Any(G.NeedsMerge) ?
+                (Enumerable.Range(0,4).Any(f=>G.NeedsMerge(f) && G.Amount(SourceId(f))==2)
+                    ? "Соедините одинаковые генераторы в золотых рамках."
+                    : "Освободите клетку для второго генератора.") :
             G.Full && (id == 0 || Source(id)) ? "Поле заполнено. Соедините пару или откройте склад." :
             id == 0 ? "Выберите источник, затем нажмите ещё раз или удерживайте." :
             id==Joker ? "Перетащите Джокера на предмет для улучшения или верните карту в хранилище." :
@@ -175,14 +183,6 @@ public partial class MagicPage : BasePage<MagicViewModel>
             (Tier(id) == Limit(id) ? " · Высшая ступень!" : " → " + Workshop.Name(id + 1));
         Board.InvalidateVisual();
         if (changed || Orders.Children.Count == 0) BuildOrders();
-        offered.RemoveWhere(x => G.Amount(x) < 3);
-        if(!Board.IsFading) OfferNext();
-    }
-
-    private void OfferNext()
-    {
-        if (!Shade.IsVisible && Triples.FirstOrDefault(x => !offered.Contains(x)) is > 0 and var triple)
-            Offer(triple);
     }
 
     private void Back(object? sender, RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Main);
@@ -308,9 +308,27 @@ public partial class MagicPage : BasePage<MagicViewModel>
         card.Margin=new(2);
         card.Height=55;
         grid.Children.Add(card);
-        for (int i=1;i<10;i++)
+        var boxFace=new Grid();
+        boxFace.Children.Add(Icon(Box,45));
+        boxFace.Children.Add(new Border { HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right,
+            VerticalAlignment=Avalonia.Layout.VerticalAlignment.Bottom, Background=Brushes.MidnightBlue,
+            Child=Text($"×{G.Boxes}","#FFE298") });
+        var boxSlot=ActionButton(boxFace,()=>{
+            if(G.Boxes==0) { Fireworks.ShowNotice("Соберите три скипетра"); return; }
+            int index=G.PlaceBox();
+            if(index<0) { NoSpace(); return; }
+            Close();
+            Board.Selected=index;
+            Update(true);
+        },G.Boxes>0);
+        boxSlot.Padding=new(1);
+        boxSlot.Margin=new(2);
+        boxSlot.Height=55;
+        grid.Children.Add(boxSlot);
+        for (int i=2;i<10;i++)
             grid.Children.Add(new Border { Background=Brush.Parse("#292047"), CornerRadius=new(12), Margin=new(2), Height=55 });
         Body.Children.Add(grid);
+        Body.Children.Add(Text("Волшебный ящик · 20 зарядов за три скипетра."));
         Body.Children.Add(Text("Джокер · за каждый пятый уровень. Если карт нет, нажмите на ячейку для покупки.", "#FFE298"));
         if (Selected==Joker)
             Body.Children.Add(ActionButton("Вернуть выбранную карту", () =>
@@ -330,7 +348,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
         refreshDialog = () =>
         {
             if (!G.IsClone(i) || G.SecondsLeft(i)==0) { Close(); return; }
-            time.Text = $"Клон исчезнет через {G.SecondsLeft(i)} с. До покупки он недоступен.";
+            time.Text = $"Клон исчезнет через {G.SecondsLeft(i)} с. До покупки его можно только перемещать.";
         };
         refreshDialog();
     }
@@ -372,7 +390,6 @@ public partial class MagicPage : BasePage<MagicViewModel>
             }
             Board.ResetVisuals();
             ViewModel.Game = Board.Game = fresh;
-            offered.Clear();
             Close();
             Orders.Children.Clear();
             Update(false);
@@ -390,7 +407,8 @@ public partial class MagicPage : BasePage<MagicViewModel>
     private void BuildOrders()
     {
         Orders.Children.Clear();
-        foreach (int i in Enumerable.Range(0,G.OrderCount))
+        BuildTrades();
+        foreach (int i in G.OrderIndices)
         {
             int collected = G.Collected(i), required = G.Length(i);
             bool ready = collected == required;
@@ -405,7 +423,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
             }
             var box = new StackPanel { Spacing = 3 };
             box.Children.Add(pair);
-            var caption = Text((ready ? "✓ " : $"{collected}/{required}  ") + Reward(i), "#FFE198");
+            var caption = Text((i==BoxOrder ? "×3 " : "") + (ready ? "✓ " : $"{collected}/{required}  ") + Reward(i), "#FFE198");
             caption.FontSize = 12;
             box.Children.Add(new Viewbox { Child=caption, Width=105, Height=16, StretchDirection=StretchDirection.DownOnly });
             Orders.Children.Add(ActionButton(box, () => Order(i), ready));
@@ -480,23 +498,57 @@ public partial class MagicPage : BasePage<MagicViewModel>
     {
         Show("Награды уровней");
         Body.Children.Add(Text("Каждый уровень повышает предел энергии на 5. Каждый пятый уровень даёт карту Джокер."));
+        Body.Children.Add(Text("Для улучшения соедините два одинаковых генератора на поле. До объединения оба не работают."));
         if (G.Level == 100) Body.Children.Add(Text("Все награды получены!"));
         for (int l=G.Level+1;l<=100;l++)
             Body.Children.Add(Prize(l));
     }
 
-    private void Trades(object? sender, RoutedEventArgs e) => Offer(Triples.First());
-    private void Offer(int id)
+    private void BuildTrades()
     {
-        offered.Add(id);
-        Show("Обменять три предмета?");
-        Body.Children.Add(Icon(id,72));
-        Body.Children.Add(Text("3 × " + Workshop.Name(id) + ". Можно закрыть окно и обменять позже."));
-        void Swap(bool energy) { if (Board.Consume(()=>G.Exchange(id, energy))) Finish(); }
-        Body.Children.Add(ActionButton("ϟ  +10", () => Swap(true),true));
-        Body.Children.Add(ActionButton("◆  +50", () => Swap(false),true));
-        foreach (int other in Triples.Where(x => x != id))
-            Body.Children.Add(ActionButton(Icon(other), () => Offer(other)));
+        slide?.Stop();
+        var current=Triples.ToArray();
+        var changing=new List<(Border Host,bool Enter)>();
+        foreach(int id in previousTrades.Union(current).OrderBy(x=>x))
+        {
+            bool enter=current.Contains(id);
+            var row=new StackPanel { Orientation=Avalonia.Layout.Orientation.Horizontal, Spacing=3 };
+            for(int j=0;j<3;j++) row.Children.Add(Icon(id,49));
+            var content=new StackPanel { Spacing=2 };
+            content.Children.Add(row);
+            content.Children.Add(id==Scepter ? Icon(Box,18) : Text("+100 ◆   +10 ϟ","#FFE198"));
+            var button=ActionButton(content,()=>{
+                if(!Board.Consume(()=>G.Exchange(id))) return;
+                if(G.Sound) GameAudio.Play?.Invoke("order");
+                Finish();
+                Fireworks.ShowReward(id==Scepter ? "Волшебный ящик в хранилище" : "+100 ◆   +10 ϟ");
+            },true);
+            Avalonia.Automation.AutomationProperties.SetName(button,"Обмен тройки");
+            button.Width=175;
+            var host=new Border { Child=button, ClipToBounds=true, IsHitTestVisible=enter };
+            Orders.Children.Add(host);
+            if(enter!=previousTrades.Contains(id)) changing.Add((host,enter));
+        }
+        previousTrades=current;
+        if(changing.Count==0) return;
+        if(changing.Any(x=>x.Enter)) OrderScroll.Offset=default;
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        var timer=slide=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(16) };
+        void Frame()
+        {
+            double u=Math.Min(1,watch.Elapsed.TotalMilliseconds/260);
+            foreach(var (host,enter) in changing)
+            {
+                double a=enter ? 1-Math.Pow(1-u,3) : Math.Pow(1-u,3);
+                host.Width=175*a;
+                host.Opacity=a;
+                if(!enter && u>=1) Orders.Children.Remove(host);
+            }
+            if(u>=1) timer.Stop();
+        }
+        timer.Tick+=(_,_)=>Frame();
+        timer.Start();
+        Frame();
     }
 
     private void Storage(object? sender, RoutedEventArgs e)
@@ -537,17 +589,19 @@ public partial class MagicPage : BasePage<MagicViewModel>
     {
         Show("Коллекции");
         Body.Children.Add(Text("Нажмите на предмет, чтобы узнать его название. Нижние пять предметов доступны со 2-го уровня источника."));
-        foreach (int f in Enumerable.Range(0,4).OrderByDescending(f => Selected>0 && Family(Selected)==f))
+        foreach (int f in Enumerable.Range(0,5).OrderByDescending(f => Selected>0 && Family(Selected)==f))
         {
             int rank = G.Rank(f);
-            Body.Children.Add(Text($"{Workshop.Name(SourceId(f))} · ур. {rank}/{RankAt(f,100)}", "#FFDD93"));
+            Body.Children.Add(Text($"{Workshop.Name(SourceId(f))} · ур. {rank}/{(f==4 ? 6 : RankAt(f,100))}", "#FFDD93"));
             var label = Text(rank switch
             {
                 0 => $"Откроется на уровне {Enumerable.Range(1,10).First(l => RankAt(f,l)>0)}",
                 1 => "Только основная коллекция · ур. 1",
                 2 => "Обе коллекции · ур. 1",
                 3 => "Обе коллекции · ур. 1 или 2",
-                _ => "Обе коллекции · ур. 1, 2 или 3"
+                4 => "Обе коллекции · ур. 1, 2 или 3",
+                5 => "Обе коллекции · ур. 1–4 · шанс ур. 4 — 5%",
+                _ => "Обе коллекции · ур. 1–4 · шанс ур. 4 — 10%"
             });
             var grid = new Avalonia.Controls.Primitives.UniformGrid { Columns = 5 };
             for (int j=0;j<15;j++)

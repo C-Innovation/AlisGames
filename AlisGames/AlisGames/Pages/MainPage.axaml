@@ -14,11 +14,14 @@
    <Setter Property="Padding" Value="16,12"/>
   </Style>
  </UserControl.Styles>
- <Grid Background="#211940">
+ <Grid Background="{DynamicResource Theme_BackgroundMainBrush}">
   <Grid x:Name="Menu" RowDefinitions="Auto,Auto,*">
-   <Grid Margin="18,10,18,6">
+   <Grid ColumnDefinitions="*,Auto" Margin="18,10,18,6">
+    <StackPanel VerticalAlignment="Center">
     <TextBlock Text="AlisGames" Foreground="#FFDB87" FontSize="23" FontWeight="Bold" VerticalAlignment="Center"/>
-    <Button HorizontalAlignment="Right" Content="Настройки" Background="#44366A" Foreground="White" CornerRadius="16" Command="{Binding GoToSettingsCommand}"/>
+    <TextBlock x:Name="PlayerName" Foreground="#7FEAD5" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+    </StackPanel>
+    <Button Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Content="Настройки" Background="#44366A" Foreground="White" CornerRadius="16" Command="{Binding GoToSettingsCommand}"/>
    </Grid>
    <Button Grid.Row="1" Click="Daily" x:Name="DailyButton" CornerRadius="19" Background="#44366A" HorizontalAlignment="Center" Padding="18,8">
     <StackPanel Orientation="Horizontal" Spacing="16">
@@ -38,7 +41,7 @@
          </LinearGradientBrush>
         </Border.Background>
         <StackPanel Spacing="14">
-         <local:MagicArt Width="340" Height="176"/>
+         <local:MagicArt Width="340" Height="176" IsHitTestVisible="False"/>
          <TextBlock Text="Волшебная мастерская" FontSize="26" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
          <TextBlock Text="Соединяйте пары и открывайте чудеса" FontSize="16" Foreground="#EEE3FF" HorizontalAlignment="Center"/>
          <Button x:Name="Play" Classes="play" Click="OpenGame" Content="Играть"/>
@@ -53,7 +56,7 @@
          </LinearGradientBrush>
         </Border.Background>
         <StackPanel Spacing="14">
-         <StackPanel Orientation="Horizontal" Height="176" HorizontalAlignment="Center" Spacing="8">
+         <StackPanel Orientation="Horizontal" Height="176" IsHitTestVisible="False" HorizontalAlignment="Center" Spacing="8">
           <local:CardArt Item="5" Width="92" Height="116" RenderTransform="rotate(-10deg)"/>
           <local:CardArt Width="92" Height="116"/>
           <local:CardArt Item="5" Width="92" Height="116" RenderTransform="rotate(10deg)"/>
@@ -72,7 +75,7 @@
          </LinearGradientBrush>
         </Border.Background>
         <StackPanel Spacing="14">
-         <local:TubeArt Width="340" Height="176"/>
+         <local:TubeArt Width="340" Height="176" IsHitTestVisible="False"/>
          <TextBlock Text="Колбы" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
          <TextBlock Text="Разлейте цвета по отдельным колбам" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
          <Button x:Name="PlayFlasks" Classes="play" Click="OpenFlasks" Content="Играть"/>
@@ -87,7 +90,7 @@
          </LinearGradientBrush>
         </Border.Background>
         <StackPanel Spacing="14">
-         <local:CrystalCover Width="340" Height="176"/>
+         <local:CrystalCover Width="340" Height="176" IsHitTestVisible="False"/>
          <TextBlock Text="3 в ряд: Кристаллы" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
          <TextBlock Text="Собирайте цепочки и создавайте чудеса" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
          <Button x:Name="PlayCrystals" Classes="play" Click="OpenCrystals" Content="Играть"/>
@@ -102,10 +105,25 @@
          </LinearGradientBrush>
         </Border.Background>
         <StackPanel Spacing="14">
-         <local:TripleBoard Width="340" Height="176"/>
+         <local:TripleBoard Width="340" Height="176" IsHitTestVisible="False"/>
          <TextBlock Text="Волшебные тройки" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
          <TextBlock Text="Найдите три одинаковые карточки" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
          <Button x:Name="PlayTriples" Classes="play" Click="OpenTriples" Content="Играть"/>
+        </StackPanel>
+       </Border>
+      </Viewbox>
+      <Viewbox x:Name="BeadTile" StretchDirection="DownOnly">
+       <Border Width="390" CornerRadius="32" BorderBrush="#FFD28D" BorderThickness="2" Padding="22">
+        <Border.Background>
+         <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Color="#924374" Offset="0"/><GradientStop Color="#382051" Offset="1"/>
+         </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="14">
+         <local:BeadCover Width="340" Height="176" IsHitTestVisible="False"/>
+         <TextBlock Text="Бусинки самоцветов" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
+         <TextBlock Text="Соберите ожерелье по образцу" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
+         <Button x:Name="PlayBeads" Classes="play" Click="OpenBeads" Content="Играть"/>
         </StackPanel>
        </Border>
       </Viewbox>

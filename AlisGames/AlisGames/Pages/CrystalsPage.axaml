@@ -54,6 +54,7 @@
    </Viewbox>
   </Grid>
   <local:Celebration x:Name="Notice" IsHitTestVisible="False"/>
+  <local:CrystalFlight x:Name="Flight" IsHitTestVisible="False"/>
   <Border x:Name="Shade" Background="#C2110D29" IsVisible="False" Padding="12">
    <Border VerticalAlignment="Center" MaxWidth="420" Background="#362959" BorderBrush="#977BDD"
            BorderThickness="2" CornerRadius="22" Padding="16">

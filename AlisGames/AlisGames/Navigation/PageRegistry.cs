@@ -80,6 +80,7 @@ namespace AlisGames.Navigation
         public static void RegisterDefaults()
         {
             Register(ApplicationPage.Triples, _ => new TriplesPage());
+            Register(ApplicationPage.Beads, _ => new BeadsPage());
             Register(ApplicationPage.Crystals, _ => new CrystalsPage());
             Register(ApplicationPage.Flasks, _ => new FlasksPage());
             Register(ApplicationPage.Pairs, _ => new PairsPage());

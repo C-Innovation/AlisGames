@@ -38,7 +38,7 @@ public partial class TriplesPage : BasePage
             Update();
             if(G.Won)
             {
-                Sound("order");
+                Sound("tripleWin");
                 Victory();
                 Confetti.ShowReward($"+{G.Reward} ◆"+(dailyBonus>0 ? $"   +{dailyBonus} ◈" : ""));
             }
@@ -155,7 +155,7 @@ public partial class TriplesPage : BasePage
     private void Update()
     {
         UpdateAttempts();
-        Title.Text=$"Уровень {G.Level} / 100 ▾";
+        Title.Text=$"Уровень {G.Level} / 200 ▾";
         Balance.Text=$"◆ {G.Gems}";
         Stars.Content=$"◈ {save.Profile.Stars}";
         Audio.Symbol=G.Sound ? "Выключить звук" : "Включить звук";
@@ -177,20 +177,21 @@ public partial class TriplesPage : BasePage
         if(!G.Pick(i)) { if(G.Attempts==0) BuyLife(null,null); return; }
         dailyBonus=save.Profile.Stars-stars;
         Commit();
-        Sound(G.Match.Length==3 ? "merge" : "spawn");
+        Sound(G.Match.Length==3 ? "triple" : "tile");
         Board.Animate(picked:i);
     }
 
     private void Spin()
     {
         Board.CaptureCards();
+        Sound("shuffle");
         Board.Animate(true);
     }
 
     private void Victory()
     {
         bool last=G.Level==Triples.LastLevel;
-        Ask(last ? "Пройдены все 100 уровней!" : $"Уровень {G.Level} пройден!",
+        Ask(last ? "Пройдены все 200 уровней!" : $"Уровень {G.Level} пройден!",
             $"Собрано троек  {G.Count/3}    ·    Награда  ◆ {G.Reward}\nБаланс  ◆ {G.Gems}",
             last ? "Главное меню" : "Следующий уровень  ›",()=>
             {
@@ -210,7 +211,7 @@ public partial class TriplesPage : BasePage
                 if(action())
                 {
                     Commit();
-                    Sound("merge");
+                    Sound(spin ? "shuffle" : animate ? "tile" : "merge");
                     if(animate) Board.Animate(spin);
                 }
                 else Update();

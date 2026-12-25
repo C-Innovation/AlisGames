@@ -223,10 +223,21 @@ public sealed class Flasks : AttemptGame
         return true;
     }
 
+    internal bool HasMoreScores=>best.Skip(100).Any(score=>score>0);
+    internal void WriteScores(BinaryWriter w)
+    {
+        for(int i=100;i<LastLevel;i++) w.Write(best[i]);
+    }
+    internal void ReadScores(BinaryReader r)
+    {
+        for(int i=100;i<LastLevel;i++)
+            if((best[i]=r.ReadInt32())<0) throw new InvalidDataException();
+    }
+
     internal void Write(BinaryWriter w)
     {
         w.Write(Gems); w.Write(Attempts); w.Write(stamp);
-        foreach(int score in best) w.Write(score);
+        for(int i=0;i<100;i++) w.Write(best[i]);
         WriteBoard(w);
         w.Write(IsReplay);
         campaign?.WriteBoard(w);
@@ -262,7 +273,7 @@ public sealed class Flasks : AttemptGame
         }
         else
         {
-            for(int i=0;i<LastLevel;i++)
+            for(int i=0;i<100;i++)
             {
                 best[i]=r.ReadInt32();
                 if(best[i]<0) throw new InvalidDataException();
@@ -283,6 +294,7 @@ public sealed class Flasks : AttemptGame
         if(!old) Level=r.ReadInt32();
         if(Level is <1 or >LastLevel) throw new InvalidDataException();
         legacy=old || r.ReadBoolean();
+        if(legacy && Level>100) throw new InvalidDataException();
         undo=null;
         ExtraCount=r.ReadByte(); Won=r.ReadBoolean(); Sound=r.ReadBoolean();
         ResetLayout();

@@ -32,7 +32,7 @@ public sealed class PairRound
             _ => throw new ArgumentOutOfRangeException(nameof(difficulty))
         };
         rng ??= Random.Shared;
-        var pool = Enumerable.Range(1,64).Where(id => !Workshop.Source(id)).ToArray();
+        var pool = Enumerable.Range(1,81).Where(id => id!=Workshop.Joker && !Workshop.Source(id)).ToArray();
         rng.Shuffle(pool);
         items = pool.Take(Columns*Rows/2).SelectMany(id => new[]{id,id}).ToArray();
         rng.Shuffle(items);

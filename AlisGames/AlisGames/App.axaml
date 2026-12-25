@@ -3,7 +3,7 @@
              xmlns:dialogHost="clr-namespace:DialogHostAvalonia;assembly=DialogHost.Avalonia"
              xmlns:local="clr-namespace:AlisGames"
              x:Class="AlisGames.App"
-             RequestedThemeVariant="Default">
+             RequestedThemeVariant="Dark">
 
 	<!--
 		Цветовая тема приложения переключается не через RequestedThemeVariant,

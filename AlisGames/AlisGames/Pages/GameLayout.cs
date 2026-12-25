@@ -10,32 +10,30 @@ internal static class GameLayout
     public static void Adapt(BasePage page,Grid grid)
     {
         var rows=grid.Children.Select(c=>(Control:c,Row:Grid.GetRow(c),Alignment:c.VerticalAlignment)).ToArray();
-        var original=grid.RowDefinitions;
+        if(System.OperatingSystem.IsAndroid()) return;
+        grid.ColumnDefinitions=new ColumnDefinitions("*,*");
+        grid.MaxWidth=800;
+        grid.MaxHeight=1000;
+        foreach(var child in grid.Children) Grid.SetColumnSpan(child,2);
         double gap=grid.RowSpacing;
         int mode=0;
         page.SizeChanged+=(_,e)=>{
             var size=e.NewSize;
-            bool desktop=!System.OperatingSystem.IsAndroid() && size.Width>=460 && size.Width>=size.Height;
+            bool desktop=size.Width>=760 || size.Width>=460 && size.Height<520;
             int next=!desktop ? 0 : size.Height<520 ? 1 : 2;
             if(next==mode) return;
             mode=next;
             bool compact=mode==1;
-            grid.MaxWidth=desktop ? 1040 : double.PositiveInfinity;
-            grid.ColumnDefinitions=new ColumnDefinitions(desktop ? "*,*" : "*");
             grid.ColumnSpacing=desktop ? 12 : 0;
-            grid.RowDefinitions=mode switch
-            {
-                1=>new RowDefinitions("Auto,*,Auto"),
-                2=>new RowDefinitions("Auto,*,Auto,Auto"),
-                _=>original
-            };
+            grid.RowDefinitions[1].Height=desktop ? new Avalonia.Controls.GridLength(0) : GridLength.Auto;
+            grid.RowDefinitions[3].Height=compact ? new GridLength(0) : GridLength.Auto;
             grid.RowSpacing=desktop ? 5 : gap;
             foreach(var (control,row,alignment) in rows)
             {
                 bool split=desktop && (row<2 || compact && row>=3);
                 Grid.SetColumn(control,split && (row==1 || row==4) ? 1 : 0);
-                Grid.SetColumnSpan(control,desktop && !split ? 2 : 1);
-                Grid.SetRow(control,!desktop ? row : row<2 ? 0 : compact && row==4 ? 2 : row-1);
+                Grid.SetColumnSpan(control,split ? 1 : 2);
+                Grid.SetRow(control,desktop && row==1 ? 0 : compact && row==3 ? 4 : row);
                 control.VerticalAlignment=split ? VerticalAlignment.Center : alignment;
             }
         };

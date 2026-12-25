@@ -1,11 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
 using Avalonia.Platform;
 
 namespace AlisGames;
 
 public static class GameAudio
 {
+    public static string[] Keys => AssetLoader.GetAssets(new Uri("avares://AlisGames/Assets/Audio/"),null)
+        .Where(uri=>uri.AbsolutePath.EndsWith(".wav",StringComparison.OrdinalIgnoreCase))
+        .Select(uri=>Path.GetFileNameWithoutExtension(uri.AbsolutePath)).ToArray();
+
     public static Action<string>? Play { get; set; }
     public static string FileFor(string name)
     {

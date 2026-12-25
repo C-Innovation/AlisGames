@@ -37,7 +37,7 @@ public sealed class Triples : AttemptGame
     private static int OldSize(int level)=>3*(6+(level-1)/2);
     public static int SizeAt(int level)=>3*(6+level-1-Math.Max(0,level-24)/3);
     private int Size => SizeAt(Level);
-    public const int FaceCount=30;
+    public const int FaceCount=45;
     private int Kinds => Math.Min(FaceCount,4+(Level-1)/3);
 
     // Coordinates are in half-card units, centred on (6,6).

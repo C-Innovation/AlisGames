@@ -14,7 +14,7 @@ namespace AlisGames;
 public sealed class TubeArt : Control
 {
     private static readonly IBrush[] Paints = new[]{"#FF84CF","#EF394D","#45CAF9","#FFB631","#56D66E",
-        "#9F64FF","#056A56","#4B61ED","#AA542D","#D0EA3C","#F4E5C3"}.Select(x=>Brush.Parse(x)).ToArray();
+        "#9F64FF","#056A56","#4B61ED","#AA542D","#D0EA3C","#F4E5C3","#FD7127","#6B244C","#299A9D","#858C9F"}.Select(x=>Brush.Parse(x)).ToArray();
     private static readonly IBrush Glass=Brush.Parse("#403D609D"), Shadow=Brush.Parse("#50110C32"),
         Reflection=Brush.Parse("#55FFFFFF"), Ice=Brush.Parse("#BDE7FF"), Gold=Brush.Parse("#FFD26B"),
         Mask=Brush.Parse("#43507C"), Green=Brush.Parse("#63FFCE");
@@ -23,7 +23,7 @@ public sealed class TubeArt : Control
     private static readonly Geometry Check=Geometry.Parse("M-11 0 L-3 8 12 -9");
     private static readonly FormattedText Question=new("?",CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
         new Typeface(FontFamily.Default,FontStyle.Normal,FontWeight.Bold),26,Brushes.White);
-    private static readonly FormattedText[] Numbers=Enumerable.Range(1,11).Select(i=>new FormattedText(
+    private static readonly FormattedText[] Numbers=Enumerable.Range(1,15).Select(i=>new FormattedText(
         i.ToString(),CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
         new Typeface(FontFamily.Default,FontStyle.Normal,FontWeight.Bold),20,Brushes.White)).ToArray();
     public Flasks? Game { get; set; }

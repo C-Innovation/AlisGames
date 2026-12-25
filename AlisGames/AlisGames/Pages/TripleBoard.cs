@@ -11,7 +11,7 @@ namespace AlisGames;
 
 public sealed class TripleBoard : Control
 {
-    private static readonly int[] Icons=[46,18,30,41,47,21,53,61,4,59,26,38,7,32,55,45,50,43,28,16,58,57,9,49,52,31,19,35,48,54];
+    private static readonly int[] Icons=[46,18,30,41,47,21,53,61,4,59,26,38,7,32,55,45,50,43,28,16,58,57,9,49,52,31,19,35,48,54,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81];
     private static readonly IBrush Paper=Brush.Parse("#FFF9E9"), Edge=Brush.Parse("#D6A985"),
         Dim=Brush.Parse("#94201941"), Shadow=Brush.Parse("#780D1430"), Tray=Brush.Parse("#14374F"),
         Hole=Brush.Parse("#0E263F"), Light=Brush.Parse("#FFF0A3");
@@ -117,7 +117,7 @@ public sealed class TripleBoard : Control
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if(Busy || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if(Game==null || Busy || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         var p=e.GetPosition(this);
         for(int i=Game.Count-1;i>=0;i--)
         {

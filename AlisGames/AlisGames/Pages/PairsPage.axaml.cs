@@ -14,6 +14,7 @@ namespace AlisGames;
 
 public partial class PairsPage : BasePage
 {
+    private readonly string savePath=MagicPage.SavePath;
     private readonly Workshop save;
     private GameProfile Profile => save.Profile;
     private readonly Stopwatch watch = new();
@@ -29,7 +30,7 @@ public partial class PairsPage : BasePage
     {
         InitializeComponent();
         SizeChanged+=(_,e)=>Caption.Margin=new Thickness(0,0,e.NewSize.Width>=500 ? 100 : 0,0);
-        try { save = Workshop.Load(MagicPage.SavePath); }
+        try { save = Workshop.Load(savePath); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             save = new Workshop();
@@ -61,7 +62,7 @@ public partial class PairsPage : BasePage
     private void Save()
     {
         if (saveError) return;
-        try { save.Save(MagicPage.SavePath); }
+        try { save.Save(savePath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Failed(); }
     }
     private void ToggleSound(object? sender,RoutedEventArgs e)
@@ -188,7 +189,7 @@ public partial class PairsPage : BasePage
             watch.Stop();
             tick.Stop();
         }
-        Sound("spawn");
+        Sound("cardFlip");
         Face(index);
         if (!round.Busy) return;
         UpdateScore();
@@ -206,9 +207,10 @@ public partial class PairsPage : BasePage
         round.Resolve(watch.ElapsedMilliseconds);
         if (matched)
         {
-            Sound(round.Won ? "order" : "merge");
+            Sound(round.Won ? "pairWin" : "pair");
             Save();
         }
+        else Sound("cardBack");
         int gained=Profile.Stars-before;
         if (gained>0 && !saveError) Confetti.ShowReward($"Задание дня  +{gained} ◈");
         Face(a);

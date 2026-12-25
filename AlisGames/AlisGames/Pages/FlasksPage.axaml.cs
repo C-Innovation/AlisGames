@@ -32,13 +32,13 @@ public partial class FlasksPage : BasePage
         Board.Game=G;
         Board.Pick+=Pick;
         Board.FlowStarted+=units=>Sound($"pour{units}");
-        Board.GlassFilled+=()=>Sound("merge");
+        Board.GlassFilled+=()=>Sound("glass");
         Board.PourCompleted+=()=>
         {
             Update();
             if (G.Won)
             {
-                Sound("order");
+                Sound("flaskWin");
                 Victory(bonus);
                 Confetti.ShowReward(G.IsReplay ? $"Ходы  {G.Moves}" : $"+{G.Reward} ◆");
             }
@@ -146,7 +146,7 @@ public partial class FlasksPage : BasePage
     private void Update()
     {
         UpdateAttempts();
-        Title.Text=$"{(G.IsReplay?"Повтор":"Колбы")}  {G.Level} / 100 ▾";
+        Title.Text=$"{(G.IsReplay?"Повтор":"Колбы")}  {G.Level} / 200 ▾";
         Balance.Text=$"◆ {G.Gems}";
         Stars.Content=$"◈ {save.Profile.Stars}";
         Audio.Symbol=G.Sound ? "Выключить звук" : "Включить звук";
@@ -252,7 +252,7 @@ public partial class FlasksPage : BasePage
             return;
         }
         bool last=G.Level==Flasks.LastLevel;
-        Ask(last ? "Пройдены все 100 уровней!" : $"Уровень {G.Level} пройден!",
+        Ask(last ? "Пройдены все 200 уровней!" : $"Уровень {G.Level} пройден!",
             $"Ходы  {G.Moves}    ·    Награда  ◆ {G.Reward}\nБаланс  ◆ {G.Gems}"+(special>0 ? $"\nЗадание дня  +{special} ◈" : ""),
             last ? "Главное меню" : "Следующий уровень  ›",()=>
             {
@@ -269,7 +269,7 @@ public partial class FlasksPage : BasePage
         Ask(title,info+$"\n\nБаланс  ◆ {G.Gems}"+(enough ? "" : "\nНедостаточно алмазов"),
             $"Подтвердить   ◆ {cost}",()=>
             {
-                if(action()) { Board.Clear(); Commit(); Sound("merge"); }
+                if(action()) { Board.Clear(); Commit(); Sound("glass"); }
                 else Update();
             },enough && !failed);
     }
@@ -316,7 +316,7 @@ public partial class FlasksPage : BasePage
     private void TakeBack(object? sender,RoutedEventArgs e) =>
         Purchase("Забрать последний ход?","Переливание можно отменить, только если оно не заполнило колбу до края.",
             Flasks.UndoCost,G.Undo);
-    private void ToggleSound(object? sender,RoutedEventArgs e) { G.Sound=!G.Sound; Commit(); Sound("merge"); }
+    private void ToggleSound(object? sender,RoutedEventArgs e) { G.Sound=!G.Sound; Commit(); Sound("glass"); }
     private void ToggleLabels(object? sender,RoutedEventArgs e)
     {
         Board.Labels=!Board.Labels;

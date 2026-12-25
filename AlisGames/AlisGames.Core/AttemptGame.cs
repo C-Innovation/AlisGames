@@ -4,7 +4,7 @@ namespace AlisGames.Core;
 
 public abstract class AttemptGame
 {
-    public const int LastLevel=100, MaxAttempts=20, AttemptCost=100;
+    public const int LastLevel=200, MaxAttempts=20, AttemptCost=100;
     protected readonly GameProfile profile;
     protected readonly TimeProvider clock;
     protected long stamp;
@@ -29,6 +29,7 @@ public abstract class AttemptGame
     public static int RewardAt(int level) => level switch
     {
         1=>10, 2=>25, 3=>50, 4=>75, 5=>100,
+        >100=>25*(12+(level-101)/25+level/10+2),
         _=>25*((LegacyFlaskLayouts.All[level-1].Length+1)/5 + level/10 + (HiddenAt(level) ? 2 : 0))
     };
     public bool Recover()

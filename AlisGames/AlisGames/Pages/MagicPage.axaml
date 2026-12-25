@@ -32,7 +32,7 @@
      <Button Content="+" Click="ParentRefill" Background="#16786F" FontWeight="Bold" FontSize="18"/>
     </StackPanel>
    </Viewbox>
-   <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+   <ScrollViewer x:Name="OrderScroll" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                  HorizontalContentAlignment="Center" MaxWidth="700">
     <StackPanel x:Name="Orders" HorizontalAlignment="Center" Orientation="Horizontal" Spacing="7" Margin="0,0,0,5"/>
    </ScrollViewer>
@@ -45,7 +45,6 @@
       <local:GameButton Click="ToggleAudio" x:Name="Audio"/>
       <local:GameButton Click="Book" Symbol="Коллекции"/>
       <local:GameButton Click="AutoMerge" Symbol="Автообъединение" Background="#18776E"/>
-      <local:GameButton Click="Trades" x:Name="Trade" Symbol="Обмен"/>
       <local:GameButton Click="Discard" x:Name="Remove" Background="#83385B" Symbol="Убрать"/>
       <local:GameButton Click="RestartGame" Symbol="Начать заново" Background="#813852"/>
      </StackPanel>

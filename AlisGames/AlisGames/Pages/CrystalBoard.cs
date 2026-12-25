@@ -48,6 +48,7 @@ public sealed class CrystalBoard : Control
     public (int A,int B)? HintPair { get; private set; }
     private static readonly Pen HintPen=new(Brushes.Aquamarine,6);
     private static readonly Geometry Spark=Geometry.Parse("M0 -19 Q2 -2 16 0 Q2 2 0 19 Q-2 2 -16 0 Q-2 -2 0 -19Z");
+    internal int[] Arriving=[];
     private int pressed=-1,wave,from,to;
     private Point start;
     private IPointer? pointer;
@@ -100,6 +101,7 @@ public sealed class CrystalBoard : Control
     {
         if((uint)a>=Count || (uint)b>=Count || Math.Abs(a%Crystals.Width-b%Crystals.Width)+Math.Abs(a/Crystals.Width-b/Crystals.Width)!=1) return;
         returning=(a,b,Environment.TickCount64);
+        if(Game.Sound) GameAudio.Play?.Invoke("retry");
     }
 
     public void ResetHint()
@@ -144,7 +146,7 @@ public sealed class CrystalBoard : Control
         ResetHint();
         start=e.GetPosition(this);
         pressed=Cell(start);
-        if(pressed<0) return;
+        if(pressed<0 || Shielded(Game[pressed])) { Selected=-1; InvalidateVisual(); return; }
         pointer=e.Pointer;
         pointer.Capture(this);
         e.Handled=true;
@@ -182,7 +184,7 @@ public sealed class CrystalBoard : Control
         int i=Cell(e.GetPosition(this));
         pointer=null;
         e.Pointer.Capture(null);
-        if(i<0 || Busy) return;
+        if(i<0 || Busy || Shielded(Game[i])) return;
         if(Power(Game[i])!=0) Move?.Invoke(i,i);
         else if(Selected>=0 && Math.Abs(i%8-Selected%8)+Math.Abs(i/8-Selected/8)==1)
             Move?.Invoke(Selected,i);
@@ -202,10 +204,13 @@ public sealed class CrystalBoard : Control
     private static readonly Geometry Shield=Geometry.Parse("M0 -44 L41 -29 V-4 Q40 28 0 46 Q-40 28 -41 -4 V-29 Z");
     private static readonly Pen Ice=new(Brush.Parse("#A6F5FF"),6);
     private static readonly IBrush Glass=Brush.Parse("#692D5488");
-    internal static void ShieldIcon(DrawingContext c,double x,double y,double scale)
+    internal static void ShieldIcon(DrawingContext c,double x,double y,double scale,int layers=1)
     {
         using var matrix=c.PushTransform(Matrix.CreateScale(scale,scale)*Matrix.CreateTranslation(x,y));
-        c.DrawGeometry(Glass,Ice,Shield);
+        var metal=layers==3 ? Brushes.Orchid : layers==2 ? Brushes.Gold : Brushes.LightCyan;
+        c.DrawGeometry(Glass,layers==1 ? Ice : new Pen(metal,6),Shield);
+        for(int k=0;k<layers;k++)
+            c.DrawEllipse(metal,new Pen(Brushes.MidnightBlue,2),new Point((2*k-layers+1)*8,24),6,6);
         c.DrawLine(Ring,new Point(-30,-22),new Point(-3,-32));
         c.DrawLine(Ring,new Point(31,-18),new Point(31,2));
     }
@@ -214,7 +219,7 @@ public sealed class CrystalBoard : Control
     {
         if(value==0 || scale<=0) return;
         CrystalCover.Gem(c,Color(value)-1,x,y,93*scale);
-        if(Shielded(value)) ShieldIcon(c,x,y,scale);
+        if(Shielded(value)) ShieldIcon(c,x,y,scale,Layers(value));
         if(Power(value)==0) return;
         double r=27*scale;
         c.DrawEllipse(Brushes.MidnightBlue,Ring,new Point(x+r*.65,y+r*.65),r,r);
@@ -260,7 +265,7 @@ public sealed class CrystalBoard : Control
                     using var opacity=c.PushOpacity(.48+.52*pulse);
                     c.DrawRectangle(Brush.Parse("#4030FFE0"),HintPen,new Rect(x-46,y-46,92,92),18,18);
                 }
-                Piece(c,Game[i],x,y,suggest ? .88+.12*pulse : 1);
+                Piece(c,Array.IndexOf(Arriving,i)>=0 ? (byte)Color(Game[i]) : Game[i],x,y,suggest ? .88+.12*pulse : 1);
                 double phase=(now+i*1763L)%(6500+i*137)/650d;
                 if(phase<1)
                 {
@@ -293,10 +298,12 @@ public sealed class CrystalBoard : Control
             }
             else
             {
+                if(Shielded(frame.Cleared[i])) { Piece(c,frame.Cleared[i],x,y,1); continue; }
                 int src=Count-8+i%8;
                 for(int row=9;row>=i/8;row--)
                 {
-                    while(src>=0 && frame.Cleared[src]==0) src-=8;
+                    if(Shielded(frame.Cleared[row*8+i%8])) continue;
+                    while(src>=0 && (frame.Cleared[src]==0 || Shielded(frame.Cleared[src]))) src-=8;
                     if(row>i/8) src-=8;
                 }
                 double fall=Math.Min(1,(time-burst)/260);
@@ -310,7 +317,7 @@ public sealed class CrystalBoard : Control
     private static readonly IBrush[] Rainbow=[Brushes.HotPink,Brushes.Aqua,Brushes.Gold,Brushes.Orchid,Brushes.Aquamarine];
     private static readonly Pen BoltCore=new(Brushes.White,4, lineCap:PenLineCap.Round,lineJoin:PenLineJoin.Round);
 
-    private static void Lightning(DrawingContext c,Point origin,Point target,IBrush color,double t,int seed)
+    internal static void Lightning(DrawingContext c,Point origin,Point target,IBrush color,double t,int seed)
     {
         Vector direction=target-origin;
         double distance=direction.Length;
@@ -358,18 +365,9 @@ public sealed class CrystalBoard : Control
             double span=1-Math.Pow(1-t,3);
             if(kind==CrystalPower.Flower)
             {
-                using(c.PushOpacity(.28))
-                    c.DrawEllipse(Brushes.HotPink,null,center,157*span,157*span);
-                c.DrawEllipse(null,new Pen(Brushes.HotPink,11),center,150*span,150*span);
-                c.DrawEllipse(null,new Pen(Brushes.Gold,4),center,135*span,135*span);
-                for(int k=0;k<12;k++)
-                {
-                    double angle=k*Math.Tau/12+t*1.4;
-                    var p=new Point(center.X+128*span*Math.Cos(angle),center.Y+128*span*Math.Sin(angle));
-                    using var petal=c.PushTransform(Matrix.CreateRotation(angle)*Matrix.CreateTranslation(p.X,p.Y));
-                    c.DrawEllipse(k%2==0 ? Brushes.DeepPink : Brushes.Orchid,Ring,default,26,12);
-                    c.DrawGeometry(Brushes.Gold,null,Spark);
-                }
+                for(int j=0;j<Count;j++)
+                    if(j!=cell && Math.Abs(j%8-cell%8)<=1 && Math.Abs(j/8-cell/8)<=1)
+                        Lightning(c,center,new Point(j%8*100+50,j/8*100+50),Brushes.HotPink,t,j);
             }
             else if(kind==CrystalPower.Star)
             {

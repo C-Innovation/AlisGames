@@ -9,17 +9,19 @@ public enum CrystalPower { None, Flower, Star, Prism }
 
 public sealed class Crystals
 {
-    public const int Width=8, Height=10, Count=Width*Height, LastLevel=100, EnergyPrice=5;
+    public const int Width=8, Height=10, Count=Width*Height, LastLevel=200, EnergyPrice=5;
     public int MaxEnergy => 50+5*(Level-1);
     private readonly GameProfile profile;
     private readonly TimeProvider clock;
     private readonly Random rng;
     private readonly byte[] board=new byte[Count];
     private readonly byte[] collected=new byte[6];
-    private int rules=12;
+    private int rules=13;
     public int ShieldsRemoved { get; private set; }
-    public static int ShieldTargetAt(int level) => level>=15 && level%3==0 ? 1+(level-15)/15 : 0;
-    public int ShieldTarget => rules<12 ? 0 : ShieldTargetAt(Level);
+    public static int ShieldTargetAt(int level) => level<15 ? 0 : 1+(level-15)/16;
+    public static int LayersAt(int level)=>level<35 ? 1 : level<75 ? 2 : 3;
+    public List<int> NewShields { get; }=new();
+    public int ShieldTarget => rules<12 ? 0 : rules==12 ? (Level>=15 && Level%3==0 ? 1+(Level-15)/15 : 0) : ShieldTargetAt(Level);
     public int GoalTotal => GoalCount+(ShieldTarget>0 ? 1 : 0);
     private long stamp;
     private long Now => clock.GetUtcNow().ToUnixTimeSeconds();
@@ -28,12 +30,12 @@ public sealed class Crystals
     public int Level { get; private set; }=1;
     public int Progress { get; private set; }
     public bool Sound { get; set; }=true;
-    public static int TargetAt(int level) => 30+5*(level-1);
+    public static int TargetAt(int level) => 30+5*(level-1)-2*Math.Max(0,level-100);
     public static int RewardAt(int level) => (15+2*level+9)/10*10;
     public int Target => TargetAt(Level);
     public int Reward => RewardAt(Level);
     public static int GoalCountAt(int level) =>
-        level<8 || level%4==3 ? 0 : level<12 ? 1 : level<18 ? 2 :
+        level<8 || level<100 && level%4==3 ? 0 : level<12 ? 1 : level<18 ? 2 :
         3+((level-18)/6)%4;
     public static int GoalColor(int level,int slot) => 1+(level/2+2+slot)%6;
     public static int GoalAmount(int level,int slot) => Math.Max(6,level+(level+7)/8-5*slot);
@@ -61,7 +63,8 @@ public sealed class Crystals
     public byte this[int i] => board[i];
     public static int Color(byte cell) => cell%10;
     // A shield blocks a match, but keeps its color for prism effects.
-    public static bool Shielded(byte cell) => cell is >=41 and <=46;
+    public static bool Shielded(byte cell) => cell is >=41 and <=66 && Color(cell) is >=1 and <=6;
+    public static int Layers(byte cell)=>Shielded(cell) ? cell/10-3 : 0;
     public static CrystalPower Power(byte cell) => Shielded(cell) ? CrystalPower.None : (CrystalPower)(cell/10);
     private static int MatchColor(byte cell) => Shielded(cell) ? 0 : Color(cell);
 
@@ -119,8 +122,8 @@ public sealed class Crystals
     public void Reset()
     {
         Level=1;
-        BeginRound();
         Array.Clear(board);
+        BeginRound();
         Energy=MaxEnergy;
         Gems=250;
         stamp=Now;
@@ -153,9 +156,21 @@ public sealed class Crystals
     {
         Progress=0;
         Array.Clear(collected);
-        rules=12;
+        rules=13;
         ShieldsRemoved=0;
         Waves.Clear();
+        NewShields.Clear();
+        for(int i=0;i<Count;i++) if(Shielded(board[i])) board[i]=(byte)Color(board[i]);
+        if(Level<15) return;
+        var candidates=Enumerable.Range(0,Count).ToArray();
+        rng.Shuffle(candidates);
+        foreach(int i in candidates.OrderBy(i=>Power(board[i])!=0).Take(ShieldTarget))
+        {
+            int depth=Math.Max(1,LayersAt(Level)-NewShields.Count%3);
+            board[i]=(byte)(Color(board[i])+10*(3+depth));
+            NewShields.Add(i);
+        }
+        EnsureMoves();
     }
 
     private byte Draw() => (byte)rng.Next(1,Level<5 ? 6 : 7);
@@ -173,6 +188,34 @@ public sealed class Crystals
                 board[i]=c;
             }
         } while (FindMove()==null);
+    }
+
+    private void EnsureMoves()
+    {
+        if(!Enumerable.Range(0,Count).Any(LineAt) && FindMove()!=null) return;
+        var slots=Enumerable.Range(0,Count).Where(i=>!Shielded(board[i])).ToArray();
+        var original=(byte[])board.Clone();
+        var loose=slots.Select(i=>board[i]).ToArray();
+        for(int attempt=0;attempt<512;attempt++)
+        {
+            rng.Shuffle(loose);
+            for(int k=0;k<slots.Length;k++) board[slots[k]]=loose[k];
+            if(!Enumerable.Range(0,Count).Any(LineAt) && FindMove()!=null) return;
+        }
+        // A strongly skewed colour distribution can defeat random shuffles.
+        // Search small permutations on the original field without replacing its pieces.
+        original.CopyTo(board,0);
+        rng.Shuffle(slots);
+        foreach(int a in slots)
+        foreach(int b in slots)
+        {
+            if(a>=b || Color(board[a])==Color(board[b])) continue;
+            Swap(a,b);
+            if(!Enumerable.Range(0,Count).Any(LineAt) && FindMove()!=null) return;
+            Swap(a,b);
+        }
+        // Even a pathological layout must remain playable. Keep every colour and pin.
+        if(FindMove()==null) board[slots[0]]+=10;
     }
 
     private static bool Adjacent(int a,int b) =>
@@ -200,14 +243,14 @@ public sealed class Crystals
         for(int i=0;i<Count;i++)
         foreach(int j in new[]{i+1,i+Width})
         {
-            if(j>=Count || !Adjacent(i,j)) continue;
+            if(j>=Count || !Adjacent(i,j) || Shielded(board[i]) || Shielded(board[j])) continue;
             if(MatchColor(board[i])==MatchColor(board[j])) continue;
             Swap(i,j);
             bool valid=LineAt(i)||LineAt(j);
             Swap(i,j);
             if(valid) return (i,j);
         }
-        for(int i=0;i<Count;i++) if(Power(board[i])!=0) return (i,i%Width==0 ? i+1 : i-1);
+        for(int i=0;i<Count;i++) if(Power(board[i])!=0) return (i,i);
         return null;
     }
 
@@ -215,6 +258,7 @@ public sealed class Crystals
     {
         Recover();
         if(Won || Energy==0 || (uint)a>=Count || (uint)b>=Count) return false;
+        if(Shielded(board[a]) || Shielded(board[b])) return false;
         int trigger=-1;
         if(a==b)
         {
@@ -240,7 +284,7 @@ public sealed class Crystals
             if(matches.hit.Count==0) break;
             Resolve(matches.hit,matches.spawn);
         }
-        if (FindMove()==null) Deal();
+        if (FindMove()==null) EnsureMoves();
         if (Won)
         {
             Gems+=Reward+Bonus;
@@ -293,6 +337,7 @@ public sealed class Crystals
     {
         var before=(byte[])board.Clone();
         var effects=new List<(int,CrystalPower)>();
+        var damage=new int[Count];
         var queue=new Queue<int>(hit);
         while(queue.TryDequeue(out int i))
         {
@@ -310,11 +355,19 @@ public sealed class Crystals
                         CrystalPower.Star=>dx==0 || dy==0,
                         _=>Color(board[i])==Color(board[j])
                     };
-                    if(remove && hit.Add(j)) queue.Enqueue(j);
+                    if(remove && Shielded(board[j])) damage[j]++;
+                    else if(remove && hit.Add(j)) queue.Enqueue(j);
                 }
             }
             Expand(Power(board[i]));
 
+        }
+        for(int s=0;s<Count;s++)
+        {
+            if(!Shielded(before[s])) continue;
+            if(hit.Any(j=>Adjacent(s,j) && before[j]==Color(before[s]) && !spawn.ContainsKey(j))) damage[s]++;
+            if(damage[s]>=Layers(before[s])) hit.Add(s);
+            else board[s]-=(byte)(10*damage[s]);
         }
         foreach(int i in hit)
         {
@@ -328,22 +381,18 @@ public sealed class Crystals
         profile.Advance(DailyGoal.Crystals,removed);
         Progress+=removed;
         var cleared=(byte[])board.Clone();
-        int shields=board.Count(Shielded);
         for(int x=0;x<Width;x++)
         {
             int dest=Count-Width+x;
             for(int src=dest;src>=0;src-=Width)
-                if(board[src]!=0) { board[dest]=board[src]; dest-=Width; }
-            for(;dest>=0;dest-=Width)
             {
-                byte next=Draw();
-                if(Level>=15 && shields<6 && (shields==0 || rng.Next(100)<5))
-                {
-                    next+=40;
-                    shields++;
-                }
-                board[dest]=next;
+                if(board[src]==0 || Shielded(board[src])) continue;
+                while(Shielded(board[dest])) dest-=Width;
+                board[dest]=board[src];
+                dest-=Width;
             }
+            for(;dest>=0;dest-=Width)
+                if(!Shielded(board[dest])) board[dest]=Draw();
         }
         Waves.Add(new(before,cleared,(byte[])board.Clone(),Progress,effects));
     }
@@ -367,12 +416,18 @@ public sealed class Crystals
             if(version>=12) ShieldsRemoved=r.ReadInt32();
         }
         else if(Progress>0) rules=10; // Keep the old objective for an unfinished round.
-        if(rules is <10 or >12 || ShieldsRemoved<0 || ShieldsRemoved>Progress ||
+        if(rules is <10 or >13 || ShieldsRemoved<0 || ShieldsRemoved>Progress ||
            Level is <1 or >LastLevel || Progress<0 || Progress>1000000 || Energy<0 || Gems<0 ||
-           board.Count(Shielded)>6 || (Level<15 && board.Any(Shielded)) ||
+           board.Count(Shielded)>12 || (Level<15 && board.Any(Shielded)) ||
            board.Any(c=>Color(c) is <1 or >6 || !Enum.IsDefined(Power(c))) ||
            Enumerable.Range(0,Count).Any(LineAt)) throw new InvalidDataException();
         Recover();
-        if(FindMove()==null) Deal();
+        if(rules<13 && Level>=15 && !Won)
+        {
+            // Preserve an old round's objective while filling missing targets.
+            int missing=ShieldTarget-ShieldsRemoved-board.Count(Shielded);
+            foreach(int i in Enumerable.Range(0,Count).Where(i=>board[i]<=6).Take(missing)) board[i]+=40;
+        }
+        EnsureMoves();
     }
 }

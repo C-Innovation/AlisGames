@@ -50,7 +50,7 @@ public partial class CrystalsPage : BasePage
         };
         Board.Finished+=()=>{
             Tools.IsEnabled=true;
-            Hint.Text=G.ShieldsRemoved<G.ShieldTarget ? "Уберите камни со щитом с помощью особых кристаллов." :
+            Hint.Text=G.ShieldsRemoved<G.ShieldTarget ? "Щит снимают особые камни и соседние ряды того же цвета." :
                 G.Progress>=G.Target && !G.ColorsDone ? "Осталось собрать камни отмеченных цветов." : DefaultHint;
             Update();
             if(save.Profile.Stars>starsBefore) Notice.ShowReward($"Задания дня  +{save.Profile.Stars-starsBefore} ◈");
@@ -113,13 +113,14 @@ public partial class CrystalsPage : BasePage
         Hint.Text=G.Level switch
         {
             5=>"Новый цвет! В поле начнут появляться голубые капли.",
-            15=>"Без комбинации щит вернётся на место. Снять его может особый камень.",
-            _ when G.ShieldTarget>0=>"Уберите камни со щитом с помощью особых кристаллов.",
+            15=>"Щиты неподвижны. Соберите рядом ряд того же цвета или примените особый камень.",
+            _ when G.ShieldTarget>0=>"Щит снимают особые камни и соседние ряды того же цвета.",
             _ when G.GoalTotal>0=>"Соберите общее количество и отмеченные цвета.",
             _=>DefaultHint
         };
         Update();
         if(G.Won) Victory();
+        else if(G.NewShields.Count>0) Flight.Start(Level,Board,G.NewShields.ToArray(),CrystalPower.None);
     }
 
     private void Update()
@@ -145,7 +146,7 @@ public partial class CrystalsPage : BasePage
 
     private void Choose(CrystalPower power)
     {
-        if(Board.Busy || failed) return;
+        if(Board.Busy || Flight.Active || failed) return;
         int cost=Crystals.Price(power);
         if(G.Gems<cost) { Notice.ShowNotice("Не хватает алмазов"); return; }
         Show(Names[(int)power]);
@@ -154,7 +155,7 @@ public partial class CrystalsPage : BasePage
         ButtonFor($"Купить за {cost} ◆",()=>{
             int cell=G.BuyPower(power);
             if(cell<0) { Notice.ShowNotice("Нет обычных камней"); return; }
-            Board.RevealPurchase(cell);
+            Flight.Start(Tools.Children[(int)power-1],Board,[cell],power);
             Hint.Text="Особый камень подсвечен. Активируйте его, когда захотите.";
             Commit();
         });
@@ -162,7 +163,8 @@ public partial class CrystalsPage : BasePage
 
     private void Play(int a,int b)
     {
-        if(Board.Busy || Shade.IsVisible) return;
+        if(Board.Busy || Flight.Active || Shade.IsVisible || (uint)b>=Crystals.Count ||
+            Crystals.Shielded(G[a]) || Crystals.Shielded(G[b])) return;
         starsBefore=save.Profile.Stars;
         Board.Clear();
         if(!G.Play(a,b))
@@ -217,17 +219,17 @@ public partial class CrystalsPage : BasePage
     }
     private void Victory()
     {
-        Show(G.Level==100 ? "Все 100 уровней пройдены!" : $"Уровень {G.Level} пройден!");
+        Show(G.Level==200 ? "Все 200 уровней пройдены!" : $"Уровень {G.Level} пройден!");
         Cancel.IsVisible=false;
         Say($"Собрано {G.Progress} из {G.Target}. Награда +{G.Reward} ◆");
         if(G.Bonus>0) Say($"Сверх цели +{G.Bonus} ◆ и +5 ϟ");
-        if(G.Level<100) Say($"На новом уровне +5 ϟ, предел энергии {G.MaxEnergy+5}.");
-        if(G.Level<100) ButtonFor("Следующий уровень",()=>{ if(G.Next()) { Commit(); Start(); } });
-        else ButtonFor("Повторить уровень 100",()=>{ G.ReplayFinal(); Commit(); Start(); });
+        if(G.Level<200) Say($"На новом уровне +5 ϟ, предел энергии {G.MaxEnergy+5}.");
+        if(G.Level<200) ButtonFor("Следующий уровень",()=>{ if(G.Next()) { Commit(); Start(); } });
+        else ButtonFor("Повторить уровень 200",()=>{ G.ReplayFinal(); Commit(); Start(); });
     }
     private void BuyEnergy(object? sender,RoutedEventArgs e)
     {
-        if(Board.Busy || failed) return;
+        if(Board.Busy || Flight.Active || failed) return;
         Show("Купить энергию?");
         Say($"1 ϟ за 5 ◆. Баланс {G.Gems} ◆");
         int max=Math.Min(300,G.Gems/Crystals.EnergyPrice);
@@ -246,14 +248,14 @@ public partial class CrystalsPage : BasePage
 
     private void Reset(object? sender,RoutedEventArgs e)
     {
-        if(Board.Busy || failed) return;
+        if(Board.Busy || Flight.Active || failed) return;
         Show("Начать с первого уровня?");
         Say("Поле и прогресс «Кристаллов» будут сброшены. У вас будет 50 энергии и 250 алмазов. Отменить сброс нельзя.");
         Say("Особые алмазы, пароль, задания дня и другие игры сохранятся.");
         ButtonFor("Начать заново",()=>{ G.Reset(); Start(); Commit(); });
     }
 
-    private void Toggle(object? sender,RoutedEventArgs e) { G.Sound=!G.Sound; Commit(); }
+    private void Toggle(object? sender,RoutedEventArgs e) { G.Sound=!G.Sound; Commit(); if(G.Sound) GameAudio.Play?.Invoke("crystalMatch"); }
     private void Trade(object? sender,RoutedEventArgs e)
     {
         if(Board.Busy) return;
@@ -263,7 +265,7 @@ public partial class CrystalsPage : BasePage
     }
     private void Refill(object? sender,RoutedEventArgs e)
     {
-        if(Board.Busy || failed) return;
+        if(Board.Busy || Flight.Active || failed) return;
         Show(save.HasPassword ? "Пополнение кристаллов" : "Задайте родительский пароль");
         Body.Children.Add(new ParentForm(save,ApplicationPage.Crystals,result=>{
             Close(sender,e);
@@ -320,7 +322,7 @@ public partial class CrystalsPage : BasePage
                 strip.Children.Add(row);
             }
             int color=i==count ? 0 : Crystals.GoalColor(level,i);
-            int need=color==0 ? Crystals.ShieldTargetAt(level) :
+            int need=color==0 ? (level==G.Level ? G.ShieldTarget : Crystals.ShieldTargetAt(level)) :
                 level==G.Level ? G.RequiredColor(i) : Crystals.GoalAmount(level,i);
             int got=color==0 ? G.ShieldsRemoved : G.Collected(color);
             var pair=new StackPanel { Orientation=Orientation.Horizontal,Spacing=4 };

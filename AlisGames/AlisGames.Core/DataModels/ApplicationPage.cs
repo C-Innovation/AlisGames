@@ -24,5 +24,6 @@ namespace AlisGames.Core
         Flasks = 4,
         Crystals = 5,
         Triples = 6,
+        Beads = 7,
     }
 }

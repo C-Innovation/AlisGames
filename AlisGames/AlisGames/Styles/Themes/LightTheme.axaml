@@ -7,24 +7,24 @@
 		иначе после переключения привязка {DynamicResource} не найдёт ресурс.
 	-->
 
-	<Color x:Key="Theme_BackgroundMain">#ffffff</Color>
+	<Color x:Key="Theme_BackgroundMain">#342557</Color>
 	<SolidColorBrush x:Key="Theme_BackgroundMainBrush" Color="{StaticResource Theme_BackgroundMain}" />
 
-	<Color x:Key="Theme_BackgroundSecondary">#efefef</Color>
+	<Color x:Key="Theme_BackgroundSecondary">#503D78</Color>
 	<SolidColorBrush x:Key="Theme_BackgroundSecondaryBrush" Color="{StaticResource Theme_BackgroundSecondary}" />
 
-	<Color x:Key="Theme_ForegroundMain">#686868</Color>
+	<Color x:Key="Theme_ForegroundMain">#FFFFFF</Color>
 	<SolidColorBrush x:Key="Theme_ForegroundMainBrush" Color="{StaticResource Theme_ForegroundMain}" />
 
-	<Color x:Key="Theme_ForegroundSecondary">#9a9a9a</Color>
+	<Color x:Key="Theme_ForegroundSecondary">#E9DEFF</Color>
 	<SolidColorBrush x:Key="Theme_ForegroundSecondaryBrush" Color="{StaticResource Theme_ForegroundSecondary}" />
 
-	<Color x:Key="Theme_TitleBackground">#efefef</Color>
+	<Color x:Key="Theme_TitleBackground">#44366A</Color>
 	<SolidColorBrush x:Key="Theme_TitleBackgroundBrush" Color="{StaticResource Theme_TitleBackground}" />
 
-	<Color x:Key="Theme_Border">#bdbdbd</Color>
+	<Color x:Key="Theme_Border">#A590CE</Color>
 	<SolidColorBrush x:Key="Theme_BorderBrush" Color="{StaticResource Theme_Border}" />
 
-	<Color x:Key="Theme_Accent">#0c6991</Color>
+	<Color x:Key="Theme_Accent">#FFDF92</Color>
 	<SolidColorBrush x:Key="Theme_AccentBrush" Color="{StaticResource Theme_Accent}" />
 </ResourceDictionary>
