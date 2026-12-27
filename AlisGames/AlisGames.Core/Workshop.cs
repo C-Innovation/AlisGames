@@ -45,9 +45,12 @@ public sealed partial class Workshop
     public bool Full => !cells.Contains((byte)0);
     public int Level { get; private set; } = 1;
     public int Xp { get; private set; }
-    public int Needed => 60 + ((Level-1)*12 + 9)/10*10;
+    public int Needed => Math.Min(250,60+10*(Level-1));
     public int Gems { get; private set; } = 250;
     public Crystals Crystals { get; private set; }
+    private Honeycomb? honey;
+    public Honeycomb Honey=>honey??=new Honeycomb(Profile,clock);
+    public bool HasHoney=>honey!=null;
     private Beads? beads;
     public Beads Beads => beads ??= new Beads(Profile,clock);
     private Triples? triples;
@@ -147,11 +150,11 @@ public sealed partial class Workshop
     public int OrderCount => Level switch { <3 => 1, <7 => 2, <10 => 3, _ => 4 };
     public int Cooldown(int f) => Rank(f) switch { 1 => 10, 2 => 20, 3 => 45, _ => 60 };
 
-    public static int LevelGems(int level) => level switch
+    public static int LevelGems(int level) => 2 * (level switch
     {
         2 => 25, 3 => 30, 4 => 40, 5 => 50, 6 => 70,
         _ => 10 * ((105 + 30 * (level - 7) + (level - 7) * (level - 7) / 2) / 10)
-    };
+    });
     public int Rank(int f) => f==4 ? 6 : ranks[f];
     public bool NeedsMerge(int f) => f<4 && Rank(f)>0 && Rank(f)<RankAt(f,Level);
 
@@ -289,12 +292,13 @@ public sealed partial class Workshop
         charges[cell]=20;
         return cell;
     }
+    public const int TradeGems=200;
     public bool Exchange(int id)
     {
         if(id is not (49 or 54 or 59 or 64 or 81) || Amount(id)<3) return false;
         for(int i=0;i<3;i++) cells[Array.IndexOf(cells,(byte)id)]=0;
         if(id==Scepter) Boxes++;
-        else { Gems+=100; RewardEnergy(10); }
+        else { Gems+=TradeGems; RewardEnergy(10); }
         Profile.Advance(DailyGoal.Orders);
         PlaceUpgrades();
         return true;
@@ -302,7 +306,7 @@ public sealed partial class Workshop
 
     public Workshop Restart() => new Workshop(random, clock)
     {
-        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, triples = this.triples, beads = this.beads, salt = this.salt, digest = this.digest, Sound = this.Sound
+        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, triples = this.triples, beads = this.beads, honey = this.honey, salt = this.salt, digest = this.digest, Sound = this.Sound
     };
 
     // Simulate on a copy so the quote and the actual transaction use identical cascades.
@@ -354,7 +358,7 @@ public sealed partial class Workshop
 
     private readonly byte[] third = new byte[5];
     private readonly byte[] energyMask = new byte[5];
-    private static readonly int[] GemRates = [0,0,1,3,5,10,20,50,75,100,250];
+    private static readonly int[] GemRates = [0,0,2,6,10,20,40,100,150,200,500];
     private static readonly int[] EnergyRates = [0,0,1,2,3,4,5,6,8,10,25];
 
     public System.Collections.Generic.IEnumerable<int> OrderIndices =>
@@ -432,7 +436,7 @@ public sealed partial class Workshop
                 }
             PlaceUpgrades();
             for (int n=oldCount; n<OrderCount; n++) Roll(n);
-            if (Level%5==0) Jokers++;
+            if (Level%3==0) Jokers++;
             Gems += LevelGems(Level);
             RewardEnergy(100);
         }

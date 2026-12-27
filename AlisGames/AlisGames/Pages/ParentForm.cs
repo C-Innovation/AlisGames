@@ -39,6 +39,7 @@ internal sealed class ParentForm : StackPanel
             ApplicationPage.Flasks=>game.Flasks,
             ApplicationPage.Triples=>game.Triples,
             ApplicationPage.Beads=>game.Beads,
+            ApplicationPage.Honey=>game.Honey,
             _=>null
         };
         Spacing=8;
@@ -77,7 +78,8 @@ internal sealed class ParentForm : StackPanel
             }
             int count=(int)resource!.Value, diamonds=(int)gems!.Value;
             int before=attempts?.Attempts??0;
-            bool ok=page==ApplicationPage.Beads ? game.RefillBeads(input,count,diamonds) :
+            bool ok=page==ApplicationPage.Honey ? game.RefillHoney(input,count,diamonds) :
+                page==ApplicationPage.Beads ? game.RefillBeads(input,count,diamonds) :
                 page==ApplicationPage.Triples ? game.RefillTriples(input,count,diamonds) :
                 page==ApplicationPage.Flasks ? game.RefillFlasks(input,count,diamonds) :
                 page==ApplicationPage.Crystals ? game.RefillCrystals(input,count,diamonds) : game.Refill(input,count,diamonds);

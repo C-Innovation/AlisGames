@@ -46,6 +46,13 @@ public sealed partial class Workshop
         return true;
     }
 
+    public bool RefillHoney(string password,int attempts,int gems)
+    {
+        if(attempts is <0 or >AttemptGame.MaxAttempts || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
+        Honey.AddResources(attempts,gems);
+        return true;
+    }
+
     public bool RefillBeads(string password,int attempts,int gems)
     {
         if(attempts is <0 or >AttemptGame.MaxAttempts || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
@@ -67,7 +74,7 @@ public sealed partial class Workshop
         {
             int format=beads==null ? (triples==null ? 15 : 16) : (triples==null ? 19 : 20);
             bool extended=HasBoxOrder || Boxes>0 || cells.Any(x=>(x&127)>=Box) || storage.Any(x=>x>=Box) || Flasks.HasMoreScores;
-            w.Write(extended ? format+6 : format);
+            w.Write(format+(extended ? 6 : 0)+(honey==null ? 0 : honey.OldLayout ? 200 : 300));
             w.Write(cells);
             w.Write(storage);
             w.Write(orders,0,6);
@@ -83,7 +90,7 @@ public sealed partial class Workshop
             foreach (long at in readyAt) w.Write(at);
             w.Write(third,0,3);
             w.Write(energyMask,0,3);
-            Profile.Write(w,triples!=null,beads!=null);
+            Profile.Write(w,triples!=null,beads!=null,HasHoney);
             Flasks.Write(w);
             Crystals.Write(w);
             // Append the new fields after the v7 board so older layouts remain readable.
@@ -103,6 +110,7 @@ public sealed partial class Workshop
                 w.Write(orders,8,2);
                 w.Write(energyMask[BoxOrder]);
             }
+            honey?.Write(w);
             w.Write(salt);
             w.Write(digest);
         }
@@ -135,6 +143,12 @@ public sealed partial class Workshop
         {
             if (stream.Length < 4) throw new InvalidDataException();
             version = r.ReadInt32();
+            bool expanded=version is 315 or 316 or 319 or 320 or 321 or 322 or 325 or 326;
+            if(expanded) version-=100;
+            bool honeyGoals=version is 215 or 216 or 219 or 220 or 221 or 222 or 225 or 226;
+            if(honeyGoals) version-=100;
+            bool hasHoney=version is 115 or 116 or 119 or 120 or 121 or 122 or 125 or 126;
+            if(hasHoney) version-=100;
             // 15/16 use the 12/14 payload with actual ranks in the legacy rank slots.
             extended=version is 21 or 22 or 25 or 26;
             if(extended) version-=6;
@@ -192,7 +206,7 @@ public sealed partial class Workshop
                 // Stable rewards until the first move saves the migrated version.
                 for (int i=0; i<3; i++) g.energyMask[i]=(byte)((g.orders[2*i]+g.orders[2*i+1])%4);
             }
-            if (version >= 5) g.Profile.Read(r,version,multiple);
+            if (version >= 5) g.Profile.Read(r,version,multiple,honeyGoals);
             if (version >= 6) g.Flasks.Read(r,version);
             if (version>=10) g.Crystals.Read(r,version);
             if (version < 6 && !g.Profile.WorkshopStarted && g.Gems==0) g.Gems=250;
@@ -221,6 +235,7 @@ public sealed partial class Workshop
                     g.orders[9]!=0 && (g.orders[9] is >81 or Joker || Tier(g.orders[9])<2)))
                     throw new InvalidDataException();
             }
+            if(hasHoney) g.Honey.Read(r,honeyGoals,expanded);
             if (stream.Length-stream.Position is not (0 or 48)) throw new InvalidDataException();
             if (stream.Position < stream.Length)
             {

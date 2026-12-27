@@ -24,6 +24,7 @@ public partial class BeadsPage : BasePage
     public BeadsPage(string file)
     {
         InitializeComponent();
+        DialogBackdrop.Bind(Shade,Cancel,()=>Close(null,new RoutedEventArgs()));
         GameLayout.Adapt(this,Surface);
         path=file;
         try { save=Workshop.Load(file); }
@@ -246,6 +247,7 @@ public partial class BeadsPage : BasePage
     }
     private void ShowLevels(object? sender,RoutedEventArgs e)
     {
+        if(G.Won && !Shade.IsVisible) { Victory(); return; }
         if(Board.Busy) return;
         Ask("Награды уровней","","",()=>{});
         Accept.IsVisible=Description.IsVisible=false;

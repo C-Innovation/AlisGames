@@ -23,7 +23,7 @@
      <Grid VerticalAlignment="Center">
       <Button Click="Levels" x:Name="Rank" HorizontalAlignment="Stretch" Foreground="#FFDC81" Padding="10,5,10,11"/>
       <ProgressBar x:Name="Experience" Width="84" MinWidth="0" Height="5" MinHeight="0" VerticalAlignment="Bottom" Margin="10,0,10,5"
-                   Foreground="#63F2CF" Background="#231B45" CornerRadius="3" IsHitTestVisible="False"
+                   Foreground="#80F59D" Background="#231B45" CornerRadius="3" IsHitTestVisible="False"
                    AutomationProperties.Name="Опыт до следующего уровня"/>
      </Grid>
      <Button x:Name="Special" Click="SpecialTrade" Foreground="#FFB5F7" ToolTip.Tip="Обмен особых алмазов"/>
@@ -56,7 +56,7 @@
     <Grid RowDefinitions="Auto,*" RowSpacing="10">
      <Grid ColumnDefinitions="*,Auto">
       <TextBlock x:Name="Heading" FontSize="18" FontWeight="Bold" Foreground="#FFDC83" TextWrapping="Wrap"/>
-      <local:GameButton Grid.Column="1" Symbol="Закрыть" Click="Close"/>
+      <local:GameButton Grid.Column="1" x:Name="DismissButton" Symbol="Закрыть" Click="Close"/>
      </Grid>
      <ScrollViewer Grid.Row="1" x:Name="Scroll"><StackPanel x:Name="Body" Spacing="9"/></ScrollViewer>
     </Grid>

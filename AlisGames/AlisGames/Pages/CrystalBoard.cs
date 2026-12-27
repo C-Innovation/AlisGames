@@ -207,10 +207,10 @@ public sealed class CrystalBoard : Control
     internal static void ShieldIcon(DrawingContext c,double x,double y,double scale,int layers=1)
     {
         using var matrix=c.PushTransform(Matrix.CreateScale(scale,scale)*Matrix.CreateTranslation(x,y));
-        var metal=layers==3 ? Brushes.Orchid : layers==2 ? Brushes.Gold : Brushes.LightCyan;
+        var metal=layers switch { 6=>Brushes.HotPink,5=>Brushes.OrangeRed,4=>Brushes.Aquamarine,3=>Brushes.Orchid,2=>Brushes.Gold,_=>Brushes.LightCyan };
         c.DrawGeometry(Glass,layers==1 ? Ice : new Pen(metal,6),Shield);
         for(int k=0;k<layers;k++)
-            c.DrawEllipse(metal,new Pen(Brushes.MidnightBlue,2),new Point((2*k-layers+1)*8,24),6,6);
+            c.DrawEllipse(metal,new Pen(Brushes.MidnightBlue,2),new Point((2*(k%3)-Math.Min(3,layers-3*(k/3))+1)*8,24-15*(k/3)),6,6);
         c.DrawLine(Ring,new Point(-30,-22),new Point(-3,-32));
         c.DrawLine(Ring,new Point(31,-18),new Point(31,2));
     }

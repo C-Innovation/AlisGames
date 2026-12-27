@@ -29,6 +29,7 @@ public partial class PairsPage : BasePage
     public PairsPage()
     {
         InitializeComponent();
+        DialogBackdrop.Bind(Panel,Resume,()=>Continue(null,new RoutedEventArgs()));
         SizeChanged+=(_,e)=>Caption.Margin=new Thickness(0,0,e.NewSize.Width>=500 ? 100 : 0,0);
         try { save = Workshop.Load(savePath); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)

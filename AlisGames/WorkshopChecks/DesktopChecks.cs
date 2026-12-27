@@ -108,6 +108,48 @@ internal static class DesktopChecks
                 }
                 finally { temp.Delete(true); }
                 oldBoard(path,TimeProvider.System);
+                new Workshop().Save(path);
+                var honeyPage=new HoneyPage(path);
+                window.Content=honeyPage;
+                Capture(prefix+"honey",180);
+                var hb=honeyPage.FindControl<HoneyBoard>("Board")!;
+                double hw=hb.Bounds.Width,hh=hb.Bounds.Height,tray=Math.Min(99,hh*.31),floor=hh-tray;
+                void HoneyTap(double y)=>Tap(hb.TranslatePoint(new Point(hw/2,y),window)!.Value);
+                HoneyTap(floor+tray*.63);
+                HoneyTap((floor+28)/2+.77*Math.Clamp(Math.Min(hw/10.2,floor/8.9),17,43));
+                Capture(prefix+"honey-flight",110);
+                Wait(480);
+                if(hb.Game.Attempts!=19) throw new Exception("Honey placement");
+                if(w==900)
+                {
+                    var arm=honeyPage.FindControl<Button>("Store")!;
+                    Tap(arm.TranslatePoint(new Point(20,20),window)!.Value);
+                    HoneyTap((floor+28)/2+.77*Math.Clamp(Math.Min(hw/10.2,floor/8.9),17,43));
+                    var shade=honeyPage.FindControl<Border>("Shade")!;
+                    if(!shade.IsVisible) throw new Exception("Honey confirm");
+                    Tap(new Point(3,3));
+                    if(shade.IsVisible || hb.Tool!=HoneyTool.Break || hb.Game.Gems!=250) throw new Exception("Honey backdrop");
+                    Wait(120);
+                    HoneyTap((floor+28)/2-1.03*Math.Clamp(Math.Min(hw/10.2,floor/8.9),17,43));
+                    if(hb.Tool!=HoneyTool.None) throw new Exception("Honey cancel");
+                    hb.Game.Cells[0]=hb.Game.Cells[0] with { Unlock=4 };
+                    var before=hb.Game.Snapshot();
+                    before[1]=Enumerable.Repeat((byte)2,10).ToArray();
+                    before[7]=Enumerable.Repeat((byte)3,12).ToArray();
+                    hb.Game.Steps.Clear();
+                    hb.Game.Steps.Add(new(1,-2,10,before,0,2));
+                    var remainingPiles=(byte[][])before.Clone();
+                    remainingPiles[1]=[];
+                    hb.Game.Steps.Add(new(7,-2,12,remainingPiles,20,2));
+                    hb.Animate();
+                    before[hb.Game.Count]=[15];
+                    before[hb.Game.Count+1]=[10,10,9,9,9];
+                    before[hb.Game.Count+2]=[12,12,14,14];
+                    Capture(prefix+"honey-combo",340);
+                    Wait(850);
+                    if(hb.Busy) throw new Exception("Honey stacks should clear together");
+                }
+                oldBoard(path,TimeProvider.System);
                 var beadsPage=new BeadsPage(path);
                 window.Content=beadsPage;
                 Capture(prefix+"beads",180);
@@ -164,6 +206,9 @@ internal static class DesktopChecks
                 window.Content=magic;
                 Capture(prefix+"magic",180);
                 ResizeCheck("magic");
+                if(magic.FindControl<StackPanel>("Orders")!.Children[0].Bounds.Width<120)
+                    throw new Exception("Order width");
+                if(w==900) Capture("merge-hint",10200);
                 var board=magic.FindControl<MagicBoard>("Board")!;
                 var first=board.TranslatePoint(new Point(50,350),window)!.Value;
                 var second=board.TranslatePoint(new Point(50,450),window)!.Value;
@@ -200,9 +245,10 @@ internal static class DesktopChecks
                     var trading=new MagicPage(path);
                     window.Content=trading;
                     Wait(200);
+                    Capture("trade-ready",150);
                     Click("Обмен тройки");
                     Capture("exchange-fade",230);
-                    if(!trading.FindControl<MagicBoard>("Board")!.IsFading || Workshop.Load(path).Gems!=350)
+                    if(!trading.FindControl<MagicBoard>("Board")!.IsFading || Workshop.Load(path).Gems!=450)
                         throw new Exception("Exchange animation failed");
                     Capture("exchange-done",500);
                 }
@@ -260,6 +306,9 @@ internal static class DesktopChecks
                     var victory=new CrystalsPage(path);
                     window.Content=victory;
                     Capture("crystal-victory",200);
+                    Tap(new Point(3,3));
+                    Wait(80);
+                    if(!victory.FindControl<Border>("Shade")!.IsVisible) throw new Exception("Victory dismissed outside");
                     var choices=victory.FindControl<StackPanel>("Body")!.Children.OfType<Button>();
                     if(choices.Single().Content?.ToString()!="Следующий уровень") throw new Exception("Victory choices");
                     Click("Следующий уровень");

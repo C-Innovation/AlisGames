@@ -127,6 +127,21 @@
         </StackPanel>
        </Border>
       </Viewbox>
+      <Viewbox x:Name="HoneyTile" StretchDirection="DownOnly">
+       <Border Width="390" CornerRadius="32" BorderBrush="#FFD28D" BorderThickness="2" Padding="22">
+        <Border.Background>
+         <LinearGradientBrush StartPoint="50%,0%" EndPoint="50%,100%">
+          <GradientStop Color="#A85E31" Offset="0"/><GradientStop Color="#432051" Offset="1"/>
+         </LinearGradientBrush>
+        </Border.Background>
+        <StackPanel Spacing="14">
+         <local:HoneyCover Width="340" Height="176" IsHitTestVisible="False"/>
+         <TextBlock Text="Самоцветные соты" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center"/>
+         <TextBlock Text="Собирайте стопки одного цвета" Foreground="#EEE3FF" FontSize="16" HorizontalAlignment="Center"/>
+         <Button x:Name="PlayHoney" Classes="play" Click="OpenHoney" Content="Играть"/>
+        </StackPanel>
+       </Border>
+      </Viewbox>
      </Grid>
     </StackPanel>
    </ScrollViewer>
@@ -136,7 +151,7 @@
     <Grid RowDefinitions="Auto,*" RowSpacing="12">
      <Grid ColumnDefinitions="*,Auto">
       <TextBlock Text="Задания дня" FontSize="22" FontWeight="Bold" Foreground="#FFDB87" VerticalAlignment="Center"/>
-      <local:GameButton Grid.Column="1" Symbol="Закрыть" Click="CloseDaily"/>
+      <local:GameButton Grid.Column="1" x:Name="DismissButton" Symbol="Закрыть" Click="CloseDaily"/>
      </Grid>
      <ScrollViewer Grid.Row="1"><StackPanel Spacing="10" x:Name="Goals"/></ScrollViewer>
     </Grid>

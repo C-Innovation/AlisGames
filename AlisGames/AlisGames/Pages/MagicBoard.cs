@@ -110,9 +110,37 @@ public sealed class MagicBoard : Control
     private static int Index(Point p) => p.X >= 0 && p.Y >= 0 && p.X < 700 && p.Y < 900
         ? (int)(p.Y / 100) * 7 + (int)(p.X / 100) : -1;
 
+    private long idleSince;
+    private (int A,int B) hint=(-1,-1);
+    internal void ResetHint()
+    {
+        idleSince=Environment.TickCount64;
+        hint=(-1,-1);
+    }
+
+    private void CheckHint()
+    {
+        if(pointer!=null || IsFading || !IsEffectivelyEnabled) { ResetHint(); return; }
+        if(hint.A>=0 || Environment.TickCount64-idleSince<10000) return;
+        // Prefer a generator upgrade or matching pair over spending a Joker.
+        for(int i=0;i<Workshop.Count;i++)
+        {
+            if(Game[i]==0 || Game.IsClone(i)) continue;
+            for(int j=i+1;j<Workshop.Count;j++)
+            {
+                if(!Game.CanMerge(i,j)) continue;
+                hint=(i,j);
+                if(Workshop.Source(Game[i])) return;
+                if(Game[i]!=Workshop.Joker && Game[j]!=Workshop.Joker) return;
+            }
+        }
+        if(hint.A<0) idleSince=Environment.TickCount64-9000;
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         if (pointer != null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        ResetHint();
         start = e.GetPosition(this);
         pressed = Index(start);
         if (pressed < 0) return;
@@ -224,6 +252,7 @@ public sealed class MagicBoard : Control
     public override void Render(DrawingContext context)
     {
         context.DrawRectangle(Brush.Parse("#30264E"), null, new Rect(Bounds.Size), 20, 20);
+        CheckHint();
         int focus = dragging ? pressed : Selected;
         for (int i = 0; i < Workshop.Count; i++)
         {
@@ -232,8 +261,18 @@ public sealed class MagicBoard : Control
             bool match = focus >= 0 && Game.CanMerge(focus,i);
             var pen = i == focus || dragging && Index(position) == i ? Active : match ? Pair : null;
             context.DrawRectangle(Tiles[i % 2], pen, new Rect(4, 4, 92, 92), 15, 15);
+            double breath=1;
+            if(i==hint.A || i==hint.B)
+            {
+                double pulse=.5+.5*Math.Sin((Environment.TickCount64-idleSince)*.0024);
+                breath=.88+.12*pulse;
+                using var glow=context.PushOpacity(.24+.27*pulse);
+                context.DrawRectangle(Brush.Parse("#28FFCB58"),new Pen(Brushes.Gold,2+1.5*pulse),new Rect(5,5,90,90),15,15);
+            }
             if (id != 0 && !(dragging && pressed == i) && !flights.Exists(f => f.To == i && f.Id == id))
             {
+                using var breathe=context.PushTransform(Matrix.CreateTranslation(-50,-50)*
+                    Matrix.CreateScale(breath,breath)*Matrix.CreateTranslation(50,50));
                 bool generator=Workshop.Source(id);
                 double phase=Environment.TickCount64*.001+i*2.399;
                 if(generator)
@@ -406,7 +445,7 @@ public sealed class MagicBoard : Control
         repeat.Tick += RepeatTick;
         var ambient=new Avalonia.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(40) };
         ambient.Tick+=(_,_)=> { if(!timer.IsEnabled && IsEffectivelyVisible && IsEffectivelyEnabled) InvalidateVisual(); };
-        AttachedToVisualTree+=(_,_)=>ambient.Start();
+        AttachedToVisualTree+=(_,_)=>{ ResetHint(); ambient.Start(); };
         DetachedFromVisualTree += (_,_) => { ambient.Stop(); ResetVisuals(); };
         timer.Tick += (_, _) =>
         {

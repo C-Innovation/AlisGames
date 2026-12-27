@@ -30,6 +30,7 @@ public partial class CrystalsPage : BasePage
     public CrystalsPage(string file)
     {
         InitializeComponent();
+        DialogBackdrop.Bind(Shade,Cancel,()=>Close(null,new RoutedEventArgs()));
         GameLayout.Adapt(this,Surface);
         path=file;
         try { save=Workshop.Load(file); }
@@ -113,7 +114,7 @@ public partial class CrystalsPage : BasePage
         Hint.Text=G.Level switch
         {
             5=>"Новый цвет! В поле начнут появляться голубые капли.",
-            15=>"Щиты неподвижны. Соберите рядом ряд того же цвета или примените особый камень.",
+            10=>"Щиты неподвижны. Соберите рядом ряд того же цвета или примените особый камень.",
             _ when G.ShieldTarget>0=>"Щит снимают особые камни и соседние ряды того же цвета.",
             _ when G.GoalTotal>0=>"Соберите общее количество и отмеченные цвета.",
             _=>DefaultHint
@@ -277,6 +278,7 @@ public partial class CrystalsPage : BasePage
     }
     private void Levels(object? sender,RoutedEventArgs e)
     {
+        if(G.Won && !Shade.IsVisible) { Victory(); return; }
         if(Board.Busy) return;
         Show("Награды уровней");
         Legend.IsVisible=true;

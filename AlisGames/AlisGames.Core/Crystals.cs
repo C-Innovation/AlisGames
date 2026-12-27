@@ -16,12 +16,12 @@ public sealed class Crystals
     private readonly Random rng;
     private readonly byte[] board=new byte[Count];
     private readonly byte[] collected=new byte[6];
-    private int rules=13;
+    private int rules=14;
     public int ShieldsRemoved { get; private set; }
-    public static int ShieldTargetAt(int level) => level<15 ? 0 : 1+(level-15)/16;
-    public static int LayersAt(int level)=>level<35 ? 1 : level<75 ? 2 : 3;
+    public static int ShieldTargetAt(int level) => level<10 ? 0 : Math.Min(12,2+(level-10)/10);
+    public static int LayersAt(int level)=>level<50 ? 3 : level<100 ? 4 : level<150 ? 5 : 6;
     public List<int> NewShields { get; }=new();
-    public int ShieldTarget => rules<12 ? 0 : rules==12 ? (Level>=15 && Level%3==0 ? 1+(Level-15)/15 : 0) : ShieldTargetAt(Level);
+    public int ShieldTarget => rules<12 ? 0 : rules==12 ? (Level>=15 && Level%3==0 ? 1+(Level-15)/15 : 0) : rules==13 ? (Level<15 ? 0 : 1+(Level-15)/16) : ShieldTargetAt(Level);
     public int GoalTotal => GoalCount+(ShieldTarget>0 ? 1 : 0);
     private long stamp;
     private long Now => clock.GetUtcNow().ToUnixTimeSeconds();
@@ -63,7 +63,8 @@ public sealed class Crystals
     public byte this[int i] => board[i];
     public static int Color(byte cell) => cell%10;
     // A shield blocks a match, but keeps its color for prism effects.
-    public static bool Shielded(byte cell) => cell is >=41 and <=66 && Color(cell) is >=1 and <=6;
+    private static bool Interior(int i)=>i>=Width && i<Count-Width && i%Width!=0 && i%Width!=Width-1;
+    public static bool Shielded(byte cell) => cell is >=41 and <=96 && Color(cell) is >=1 and <=6;
     public static int Layers(byte cell)=>Shielded(cell) ? cell/10-3 : 0;
     public static CrystalPower Power(byte cell) => Shielded(cell) ? CrystalPower.None : (CrystalPower)(cell/10);
     private static int MatchColor(byte cell) => Shielded(cell) ? 0 : Color(cell);
@@ -156,17 +157,17 @@ public sealed class Crystals
     {
         Progress=0;
         Array.Clear(collected);
-        rules=13;
+        rules=14;
         ShieldsRemoved=0;
         Waves.Clear();
         NewShields.Clear();
         for(int i=0;i<Count;i++) if(Shielded(board[i])) board[i]=(byte)Color(board[i]);
-        if(Level<15) return;
-        var candidates=Enumerable.Range(0,Count).ToArray();
+        if(ShieldTarget==0) return;
+        var candidates=Enumerable.Range(0,Count).Where(Interior).ToArray();
         rng.Shuffle(candidates);
         foreach(int i in candidates.OrderBy(i=>Power(board[i])!=0).Take(ShieldTarget))
         {
-            int depth=Math.Max(1,LayersAt(Level)-NewShields.Count%3);
+            int depth=LayersAt(Level);
             board[i]=(byte)(Color(board[i])+10*(3+depth));
             NewShields.Add(i);
         }
@@ -416,9 +417,9 @@ public sealed class Crystals
             if(version>=12) ShieldsRemoved=r.ReadInt32();
         }
         else if(Progress>0) rules=10; // Keep the old objective for an unfinished round.
-        if(rules is <10 or >13 || ShieldsRemoved<0 || ShieldsRemoved>Progress ||
+        if(rules is <10 or >14 || ShieldsRemoved<0 || ShieldsRemoved>Progress ||
            Level is <1 or >LastLevel || Progress<0 || Progress>1000000 || Energy<0 || Gems<0 ||
-           board.Count(Shielded)>12 || (Level<15 && board.Any(Shielded)) ||
+           board.Count(Shielded)>12 || (Level<(rules==14 ? 10 : 15) && board.Any(Shielded)) ||
            board.Any(c=>Color(c) is <1 or >6 || !Enum.IsDefined(Power(c))) ||
            Enumerable.Range(0,Count).Any(LineAt)) throw new InvalidDataException();
         Recover();
@@ -426,7 +427,7 @@ public sealed class Crystals
         {
             // Preserve an old round's objective while filling missing targets.
             int missing=ShieldTarget-ShieldsRemoved-board.Count(Shielded);
-            foreach(int i in Enumerable.Range(0,Count).Where(i=>board[i]<=6).Take(missing)) board[i]+=40;
+            foreach(int i in Enumerable.Range(0,Count).Where(i=>Interior(i) && board[i]<=6).Take(missing)) board[i]+=40;
         }
         EnsureMoves();
     }

@@ -102,7 +102,7 @@ public sealed class CrystalGuide : Control
         Card(486,64);
         Gem(1,34,517,43);
         CrystalBoard.ShieldIcon(c,34,517,.48);
-        Text(c,"15+",84,517,16,Brushes.Gold);
+        Text(c,"10+",84,517,16,Brushes.Gold);
         Text(c,"ряд рядом",134,517,13,Brushes.White);
         for(int k=0;k<3;k++) Gem(6+k,196+39*k,517,35);
         Text(c,"5 мин  →  +1 ϟ",73,462,16,Brushes.Wheat);

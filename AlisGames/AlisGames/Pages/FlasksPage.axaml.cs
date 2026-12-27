@@ -21,6 +21,7 @@ public partial class FlasksPage : BasePage
     public FlasksPage(string file)
     {
         InitializeComponent();
+        DialogBackdrop.Bind(Shade,Cancel,()=>Close(null,new RoutedEventArgs()));
         GameLayout.Adapt(this,Surface);
         path=file;
         try { save=Workshop.Load(file); }
@@ -205,6 +206,7 @@ public partial class FlasksPage : BasePage
 
     private void ChooseLevel(object? sender,RoutedEventArgs e)
     {
+        if(G.Won && !Shade.IsVisible) { Victory(); return; }
         if(Board.IsPouring) return;
         resetting=G.Won;
         Ask("Выбор уровня",G.Completed==0 ? "Пройдите первый уровень, чтобы открыть повторы." :

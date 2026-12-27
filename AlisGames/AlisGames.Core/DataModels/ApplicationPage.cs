@@ -25,5 +25,6 @@ namespace AlisGames.Core
         Crystals = 5,
         Triples = 6,
         Beads = 7,
+        Honey = 8,
     }
 }
