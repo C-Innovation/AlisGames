@@ -139,10 +139,10 @@ public partial class FlasksPage : BasePage
 
     private void UpdateAttempts()
     {
-        Lives.Content=$"♥ {G.Attempts}/20  +";
+        Lives.Content=$"♥ {G.Attempts}/{AttemptGame.MaxAttempts}  +";
         int seconds=G.NextAttempt;
         string result=G.IsReplay ? $"Рекорд  {(G.Best(G.Level)>0 ? G.Best(G.Level).ToString() : "—")}" : $"+{G.Reward} ◆";
-        Stats.Text=$"Ходы {G.Moves}   ·   {result}"+(G.Attempts<20 ? $"   ·   ♥ {seconds/60:00}:{seconds%60:00}" : "");
+        Stats.Text=$"Ходы {G.Moves}   ·   {result}"+(G.Attempts<AttemptGame.MaxAttempts ? $"   ·   ♥ {seconds/60:00}:{seconds%60:00}" : "");
     }
     private void Update()
     {
@@ -281,7 +281,7 @@ public partial class FlasksPage : BasePage
         if (Board.IsPouring) return;
         resetting=true;
         Ask("Начать «Колбы» с уровня 1?",
-            "Рекорды «Колб», текущий прогресс и подсказки будут потеряны. Вы получите 250 обычных алмазов и 20 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
+            "Рекорды «Колб», текущий прогресс и подсказки будут потеряны. Вы получите 250 обычных алмазов и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
             "Сбросить и начать игру",()=>
             {
                 Board.Clear();
@@ -300,8 +300,8 @@ public partial class FlasksPage : BasePage
     }
     private void BuyLife(object? sender,RoutedEventArgs? e)
     {
-        if(G.Attempts==20) { Hint.Text="Все 20 попыток доступны. Восстановление — одна в час."; return; }
-        Purchase("Добавить попытку?","Одна попытка восстанавливается каждый час. Максимум — 20.",Flasks.AttemptCost,G.BuyAttempt);
+        if(G.Attempts>=AttemptGame.MaxAttempts) { Hint.Text="Все 10 попыток доступны. Восстановление — одна в час."; return; }
+        Purchase("Добавить попытку?","Одна попытка восстанавливается каждый час. Максимум — 10.",Flasks.AttemptCost,G.BuyAttempt);
     }
     private void Trade(object? sender,RoutedEventArgs e)
     {

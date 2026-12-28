@@ -81,6 +81,7 @@ namespace AlisGames.Navigation
         {
             Register(ApplicationPage.Triples, _ => new TriplesPage());
             Register(ApplicationPage.Beads, _ => new BeadsPage());
+            Register(ApplicationPage.Puzzle, _ => new PuzzlePage());
             Register(ApplicationPage.Honey, _ => new HoneyPage());
             Register(ApplicationPage.Crystals, _ => new CrystalsPage());
             Register(ApplicationPage.Flasks, _ => new FlasksPage());

@@ -26,5 +26,6 @@ namespace AlisGames.Core
         Triples = 6,
         Beads = 7,
         Honey = 8,
+        Puzzle = 9,
     }
 }

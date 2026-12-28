@@ -28,6 +28,7 @@ public partial class MainPage : BasePage<MainPageViewModel>
         {
             var save=Workshop.Load(MagicPage.SavePath);
             profile=save.Profile;
+            if(save.HasPuzzle && save.Puzzle.Active) PlayPuzzle.Content="Продолжить";
             if(save.HasHoney && (save.Honey.Changed || save.Honey.Level>1))
                 PlayHoney.Content=$"Продолжить · {save.Honey.Level}";
             if(save.Beads.Level>1 || save.Beads.Active) PlayBeads.Content=$"Продолжить · {save.Beads.Level}";
@@ -106,11 +107,12 @@ public partial class MainPage : BasePage<MainPageViewModel>
         static TextBlock Label(string text,string color="#EEE7FF",int size=14) =>
             new() { Text=text, TextWrapping=TextWrapping.Wrap, Foreground=Brush.Parse(color), FontSize=size };
         if (profile==null) { Goals.Children.Add(Label("Не удалось прочитать сохранение.")); return; }
-        Goals.Children.Add(Label($"Баланс  ◈ {profile.Stars}     Сегодня  {profile.Earned}/30", "#FFC3F6",16));
+        Goals.Children.Add(Label($"Баланс  ◈ {profile.Stars}     Сегодня  {profile.Earned}/35", "#FFC3F6",16));
         foreach (var goal in Enum.GetValues<DailyGoal>())
         {
             if (goal==DailyGoal.Merge || goal==DailyGoal.Pairs)
                 Goals.Children.Add(Label(goal==DailyGoal.Merge ? "Волшебная мастерская" : "Найди пару","#FFDD90",17));
+            if (goal==DailyGoal.PuzzleJoin) Goals.Children.Add(Label("Пазлы","#FFDD90",17));
             if (goal==DailyGoal.Honey) Goals.Children.Add(Label("Самоцветные соты","#FFDD90",17));
             if (goal==DailyGoal.Beads) Goals.Children.Add(Label("Бусинки самоцветов","#FFDD90",17));
             if (goal==DailyGoal.Triples) Goals.Children.Add(Label("Волшебные тройки","#FFDD90",17));
@@ -122,6 +124,8 @@ public partial class MainPage : BasePage<MainPageViewModel>
             {
                 DailyGoal.Triples => "Соберите тройки одинаковых карт",
                 DailyGoal.Beads => "Соберите бусины в готовых ожерельях",
+                DailyGoal.PuzzleJoin => "Соединяйте детали пазла",
+                DailyGoal.PuzzleWin => "Соберите картину",
                 DailyGoal.Honey => "Соберите фишки в сотах",
                 DailyGoal.HoneyLevel or DailyGoal.BeadLevel or DailyGoal.TripleLevel => "Пройдите уровень",
                 DailyGoal.Merge => "Объединяйте предметы",
@@ -147,6 +151,7 @@ public partial class MainPage : BasePage<MainPageViewModel>
     }
 
     private void OpenTriples(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Triples);
+    private void OpenPuzzle(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Puzzle);
     private void OpenHoney(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Honey);
     private void OpenBeads(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Beads);
     private void OpenCrystals(object? sender,RoutedEventArgs e) => IoC.Application.GoToPage(ApplicationPage.Crystals);

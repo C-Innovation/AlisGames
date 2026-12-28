@@ -148,9 +148,9 @@ public partial class TriplesPage : BasePage
 
     private void UpdateAttempts()
     {
-        Lives.Content=$"♥ {G.Attempts}/20  +";
+        Lives.Content=$"♥ {G.Attempts}/{AttemptGame.MaxAttempts}  +";
         int seconds=G.NextAttempt;
-        Stats.Text=$"Карт {G.Remaining}  ·  +{G.Reward} ◆"+(G.Attempts<20 ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : "");
+        Stats.Text=$"Карт {G.Remaining}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : "");
     }
 
     private void Update()
@@ -224,7 +224,7 @@ public partial class TriplesPage : BasePage
         if (Board.Busy) return;
         resetting=true;
         Ask("Начать «Волшебные тройки» с уровня 1?",
-            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 обычных алмазов и 20 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
+            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 обычных алмазов и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
             "Сбросить и начать игру",()=>
             {
                 G.NewGame();
@@ -242,8 +242,8 @@ public partial class TriplesPage : BasePage
     }
     private void BuyLife(object? sender,RoutedEventArgs? e)
     {
-        if(G.Attempts==20) { Hint.Text="Все 20 попыток доступны. Восстановление — одна в час."; return; }
-        Purchase("Добавить попытку?","Одна попытка восстанавливается каждый час. Максимум — 20.",Triples.AttemptCost,G.BuyAttempt,animate:false);
+        if(G.Attempts>=AttemptGame.MaxAttempts) { Hint.Text="Все 10 попыток доступны. Восстановление — одна в час."; return; }
+        Purchase("Добавить попытку?","Одна попытка восстанавливается каждый час. Максимум — 10.",Triples.AttemptCost,G.BuyAttempt,animate:false);
     }
     private void Trade(object? sender,RoutedEventArgs e)
     {

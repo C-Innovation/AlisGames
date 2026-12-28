@@ -10,6 +10,60 @@ static void Check(bool result, [System.Runtime.CompilerServices.CallerLineNumber
     if (!result) throw new Exception($"Workshop check failed at {line}");
 }
 
+void CheckPuzzles()
+{
+    var clock=new ManualTime();
+    var root=new Workshop(time:clock);
+    var game=root.Puzzle;
+    var file=Path.GetTempFileName();
+    try
+    {
+        Check(game.Attempts==5 && !game.Begin(3,0) && !game.Unlock(3));
+        Check(root.SetPassword("puzzle-check"));
+        int earned=250;
+        foreach(int d in new[]{1,1,1,0,2,3,4,5})
+        {
+            int id=d==1 ? (game.Stars(0)==0 ? 0 : game.Stars(1)==0 ? 1 : 2) : 25;
+            Check(game.Begin(id,d) && game.Attempts==4 && !game.Begin(id,d));
+            Check(game.Parts.Length==new[]{24,54,96,216,384,600}[d]);
+            game.Drop(0,100,100);
+            Check(game.Drop(1,100.15,100.05));
+            game.Store(0,2);
+            Check(game.Parts[1].Box==2);
+            root.Save(file);
+            root=Workshop.Load(file,clock);
+            game=root.Puzzle;
+            Check(root.HasPassword && game.Parts[0].Box==2 && game.Parts[1].Box==2 && game.Attempts==4);
+            Check(root.Profile.Progress(DailyGoal.PuzzleJoin)>=1);
+            Check(game.Drop(2,game.Parts[0].X,game.Parts[0].Y,2));
+            Check(game.Parts[2].Box==2 && game.Joined==2);
+            game.EmptyBox(2);
+            Check(game.Parts.All(p=>p.Box==0));
+            game.Drop(1,100,100);
+            for(int i=3;i<PuzzleGame.CountAt(d);i++) Check(game.Drop(i,100,100));
+            Check(root.Profile.Progress(DailyGoal.PuzzleWin)==1 && root.Profile.Progress(DailyGoal.PuzzleJoin)==10);
+            earned+=PuzzleGame.Prizes[d];
+            Check(!game.Active && game.Gems==earned && game.Available(3)==(game.Stars(2)!=0));
+            clock.Seconds+=7199;
+            Check(!game.Recover() && game.Attempts==4);
+            clock.Seconds++;
+            Check(game.Recover() && game.Attempts==5);
+        }
+        Check(!game.Available(4) && game.Unlock(23) && game.Gems==earned-3000);
+        Check(game.Begin(175,5));
+        game.End();
+        Check(game.Attempts==4 && game.BuyAttempt() && game.Attempts==5 && game.Gems==earned-5000);
+        Check(game.Begin(175,5));
+        root.Save(file);
+        root=Workshop.Load(file,clock);
+        Check(root.RefillPuzzle("puzzle-check",1,50) && root.Puzzle.Attempts==5 && root.Puzzle.ImageId==175);
+        Check(root.Restart().Puzzle.Active);
+        Console.WriteLine("Puzzle checks passed");
+    }
+    finally { File.Delete(file); }
+}
+CheckPuzzles();
+if(args.Contains("--puzzles")) return;
 var profileRoot=Directory.CreateTempSubdirectory("AlisGames-");
 try
 {
@@ -24,13 +78,13 @@ try
     players.Create("  Вика  ");
     var second=players.Active;
     var otherFile=players.SavePath;
-    Check(second.Name=="Вика" && otherFile!=original && Workshop.Load(otherFile).Flasks.Attempts==20);
+    Check(second.Name=="Вика" && otherFile!=original && Workshop.Load(otherFile).Flasks.Attempts==10);
     new Workshop().Save(otherFile);
     players=new PlayerProfiles(profileRoot.FullName);
     Check(players.Active==second && players.All.Count==2);
     try { players.Create("вика"); Check(false); } catch(ArgumentException) {}
     players.Select(alisa);
-    Check(Workshop.Load(players.SavePath).Flasks.Attempts==19);
+    Check(Workshop.Load(players.SavePath).Flasks.Attempts==9);
     try { players.Delete(second,"Alisa"); Check(false); } catch(ArgumentException) {}
     Check(File.Exists(otherFile));
     players.Select(second);
@@ -51,7 +105,7 @@ finally { profileRoot.Delete(true); }
         var baseline=File.ReadAllBytes(honeyFile);
         int start=baseline.Length+2;
         var game=root.Honey;
-        Check(game.Place(0,0) && game.Attempts==19);
+        Check(game.Place(0,0) && game.Attempts==9);
         root.Save(honeyFile);
         var saved=File.ReadAllBytes(honeyFile);
         // A mixed centre must not pour away from either end of the line.
@@ -94,12 +148,39 @@ finally { profileRoot.Delete(true); }
         Check(previousGame.Honey.Count==133 && previousGame.Honey[132][0]==1 && previousGame.Honey[135][0]==4);
         previousGame.Save(honeyFile);
         var reloadedHoney=Workshop.Load(honeyFile).Honey;
-        Check(reloadedHoney.Score==1450 && reloadedHoney.Restart() && reloadedHoney.Count==217);
+        Check(reloadedHoney.Score==1450 && reloadedHoney.Restart() && reloadedHoney.Count==207);
+        // Version 315 used a larger board and the old attempt cap.
+        File.WriteAllBytes(honeyFile,saved);
+        using(var stream=File.OpenWrite(honeyFile))
+        using(var writer=new BinaryWriter(stream))
+        {
+            writer.Write(315);
+            stream.Position=start;
+            writer.Write(200);
+            stream.Position=start+8;
+            writer.Write(18);
+            stream.Position=start+22;
+            writer.Write(2000);
+            stream.Position=start+31;
+            for(int i=0;i<220;i++)
+            {
+                writer.Write(i>=217 ? 1 : 0);
+                if(i>=217) writer.Write((byte)15);
+            }
+            stream.SetLength(stream.Position);
+        }
+        var expandedGame=Workshop.Load(honeyFile);
+        Check(expandedGame.Honey.Count==217 && expandedGame.Honey.Attempts==10);
+        Check(expandedGame.Honey[219][0]==15 && expandedGame.Honey.Target==4780);
+        expandedGame.Save(honeyFile);
+        var retained=Workshop.Load(honeyFile).Honey;
+        Check(retained.Count==217 && retained.Score==2000 && !retained.Won);
+        Check(retained.Restart() && retained.Count==207);
         // Pre-daily save: no two counters in Profile, no legacy flag after batch.
         BitConverter.GetBytes(115).CopyTo(baseline,0);
         File.WriteAllBytes(honeyFile,baseline.Concat(saved[start..(start+30)]).Concat(saved[(start+31)..]).ToArray());
         var migrated=Workshop.Load(honeyFile);
-        Check(migrated.Honey.Attempts==19 && migrated.Honey[0].SequenceEqual(game[0]));
+        Check(migrated.Honey.Attempts==9 && migrated.Honey[0].SequenceEqual(game[0]));
         migrated.Save(honeyFile);
         Check(Workshop.Load(honeyFile).Honey[0].SequenceEqual(game[0]));
         Check(!game.Move(0,0) && !game.Break(1) && game.Gems==250);
@@ -107,21 +188,36 @@ finally { profileRoot.Delete(true); }
         root.Save(honeyFile);
         root=Workshop.Load(honeyFile);
         game=root.Honey;
-        Check(game.Attempts==19 && game.Gems==25 && game.Restart());
-        int previousSize=0;
+        Check(game.Attempts==9 && game.Gems==25 && game.Restart());
+        int previousSize=0, mixed=0;
         var sizes=new HashSet<int>();
         for(int level=1;level<=200;level++)
         {
-            Check(game.Count>previousSize);
+            Check(game.Count==9+3*((level-1)/3));
+            Check(game.Target==2*(50+10*((level-1)*3/4)+5*Math.Max(0,level-30)));
+            Check(game.Cells.Count(c=>c.Unlock>0)==(level<3 ? 0 : level==3 ? 1 : 3+(level-4)/4));
+            if(level==200) Check(game.Cells.Max(c=>c.Q)>=13 && game.Cells.Max(c=>c.R+c.Q/2)>=13);
             previousSize=game.Count;
             foreach(var pile in game.Snapshot().Skip(game.Count)) sizes.Add(pile.Length);
             Check(game.Snapshot().Skip(game.Count).All(stack=>stack.Distinct().Count()==1));
-            if(level is 3 or 8 or 16 or 30 or 45 or 62 or 80 or 100 or 123 or 148 or 175)
+            if(level is 3 or 8 or 16 or 25 or 35 or 45 or 55 or 65 or 75 or 87 or 100)
                 Check(game[game.Count][0]==Honeycomb.ColorsAt(level));
             Check(game.Level==level && game.Cells.DistinctBy(c=>(c.Q,c.R)).Count()==game.Count);
             Check(game.Cells.Any(c=>c.Unlock>0)==(level>=3) && game.Cells.All(c=>c.Unlock<game.Target));
             root.Save(honeyFile);
-            if(level==175) Check(Workshop.Load(honeyFile).Honey[game.Count][0]==15);
+            var trialHoney=Workshop.Load(honeyFile).Honey;
+            if(level==100) Check(trialHoney[game.Count][0]==15);
+            if(trialHoney.Gems<Honeycomb.RefreshCost)
+            {
+                using(var funded=File.OpenWrite(honeyFile))
+                {
+                    funded.Position=start+4;
+                    funded.Write(BitConverter.GetBytes(250));
+                }
+                trialHoney=Workshop.Load(honeyFile).Honey;
+            }
+            Check(trialHoney.Refresh());
+            mixed+=trialHoney.Snapshot().Skip(game.Count).Count(p=>p.Distinct().Count()>1);
             using(var stream=File.OpenWrite(honeyFile))
             using(var writer=new BinaryWriter(stream))
             {
@@ -141,6 +237,7 @@ finally { profileRoot.Delete(true); }
             }
             root=Workshop.Load(honeyFile);
             game=root.Honey;
+            Check(game.Attempts==10);
             if(level>1) Check(game.Place(1,0));
             Check(game.Place(0,1) && game.Won && game.Steps.Any(s=>s.To==-2));
             if(level==1)
@@ -153,8 +250,8 @@ finally { profileRoot.Delete(true); }
             }
             Check(game.Next()==(level<200));
         }
-        Check(sizes.Contains(1) && sizes.Contains(2) && previousSize==217 && Honeycomb.ColorsAt(200)==15);
-        Console.WriteLine("200 honey levels passed");
+        Check(sizes.Contains(1) && sizes.Contains(2) && mixed>=150 && previousSize==207 && Honeycomb.ColorsAt(200)==15);
+        Console.WriteLine($"200 honey levels passed, mixed second offers {mixed}/600");
     }
     finally { File.Delete(honeyFile); }
 }
@@ -230,11 +327,11 @@ for(int level=1;level<=200;level++)
         first=end;
     }
     Check(tripleCampaign.Count==Triples.SizeAt(level) && tripleCampaign.Reward==Triples.RewardAt(level));
-    Check(tripleCampaign.Level==level && tripleCampaign.Attempts==20);
+    Check(tripleCampaign.Level==level && tripleCampaign.Attempts==10);
     for(int i=tripleCampaign.Count-1;i>=0;i--)
     {
         int prior=tripleCampaign.Row.Length;
-        Check(tripleCampaign.Pick(i) && !tripleCampaign.Full && tripleCampaign.Attempts==19);
+        Check(tripleCampaign.Pick(i) && !tripleCampaign.Full && tripleCampaign.Attempts==9);
         if(prior==6) { seventh=true; Check(tripleCampaign.Row.Length==4); }
         if(tripleCampaign.Match.Length==3) Check(!tripleCampaign.Undo());
         var row=tripleCampaign.Row.Select(tripleCampaign.Face).ToArray();
@@ -290,7 +387,7 @@ for(int level=1;level<=200;level++)
 Check(formed.Count==3);
 campaign3.ReplayFinal();
 Check(!campaign3.Won && campaign3.Level==200 && campaign3.Progress==0);
-Check(Enum.GetValues<DailyGoal>().Sum(GameProfile.Prize)==30);
+Check(Enum.GetValues<DailyGoal>().Sum(GameProfile.Prize)==35);
 Console.WriteLine("200 crystal levels passed");
 var clock = new ManualTime();
 var freshGame = new Workshop(rng,clock);
@@ -322,15 +419,15 @@ try
     }
     var jewelry=new Workshop(time:clock);
     var necklace=jewelry.Beads;
-    Check(necklace.Pick(0) && necklace.Undo() && necklace.Attempts==19 && !necklace.Undo());
+    Check(necklace.Pick(0) && necklace.Undo() && necklace.Attempts==9 && !necklace.Undo());
     jewelry.Save(file);
     jewelry=Workshop.Load(file,clock);
     necklace=jewelry.Beads;
-    Check(necklace.Active && necklace.Strand.Count==0 && necklace.Attempts==19);
+    Check(necklace.Active && necklace.Strand.Count==0 && necklace.Attempts==9);
     for(int i=0;i<necklace.Count;i++) Check(necklace.Pick((i+1)%necklace.Boxes.Count));
     if(necklace.Sample.SequenceEqual(necklace.Strand)) Check(necklace.Undo() && necklace.Pick(0));
-    Check(!necklace.Submit() && necklace.Strand.Count==0 && necklace.Attempts==19);
-    Check(necklace.BuyAttempt() && necklace.Attempts==20 && necklace.Gems==150);
+    Check(!necklace.Submit() && necklace.Strand.Count==0 && necklace.Attempts==9);
+    Check(necklace.BuyAttempt() && necklace.Attempts==10 && necklace.Gems==150);
     Check(jewelry.Triples.Pick(17) && jewelry.SetPassword("beads1"));
     for(int n=1;n<=200;n++)
     {
@@ -358,7 +455,7 @@ try
         if(n==5) Check(jewelry.Profile.Earned==5 && jewelry.Profile.Stars==5);
         Check(necklace.Won && !necklace.Submit() && necklace.Next()==(n<200));
         clock.Seconds+=3600;
-        Check(necklace.Recover() && necklace.Attempts==20);
+        Check(necklace.Recover() && necklace.Attempts==10);
     }
     Check(jewelry.Restart().Beads.Won && jewelry.Triples.Changed && jewelry.HasPassword);
     necklace.NewGame();
@@ -614,8 +711,8 @@ try
         Check(suspended.Flasks.Pour(0,2));
     }
     suspended.Save(file);
-    foreach (var (seconds,energy,lives) in new[]{(59,140,17),(60,141,17),(175,142,17),
-        (3599,199,17),(3600,200,18),(7199,200,18),(7200,200,19),(86400,200,20)})
+    foreach (var (seconds,energy,lives) in new[]{(59,140,7),(60,141,7),(175,142,7),
+        (3599,199,7),(3600,200,8),(7199,200,8),(7200,200,9),(86400,200,10)})
     {
         clock.Seconds=seconds;
         suspended.Recover();
@@ -696,12 +793,12 @@ try
         }
         clock.Seconds+=3600;
         campaign=Workshop.Load(file,clock);
-        Check(campaign.Flasks.Attempts==20 && campaign.Flasks.Next()==(level<200));
+        Check(campaign.Flasks.Attempts==10 && campaign.Flasks.Next()==(level<200));
     }
     clock.Seconds=0;
     var practice=new Workshop(rng,clock);
-    Check(practice.Flasks.Gems==250 && !practice.Flasks.Pour(0,1) && practice.Flasks.Attempts==20);
-    Check(practice.Flasks.Pour(0,2) && practice.Flasks.CanUndo && practice.Flasks.Attempts==19);
+    Check(practice.Flasks.Gems==250 && !practice.Flasks.Pour(0,1) && practice.Flasks.Attempts==10);
+    Check(practice.Flasks.Pour(0,2) && practice.Flasks.CanUndo && practice.Flasks.Attempts==9);
     practice.Save(file);
     // Version 6 stored Level before the wallet and had no records or suspended board.
     var currentSave=LegacyPrefix(file);
@@ -715,7 +812,7 @@ try
     flaskMigration.Save(file);
     var loaded=Workshop.Load(file,clock).Flasks;
     Check(loaded.Undo() && loaded.Gems==240 && loaded.Moves==0 && !loaded.Undo());
-    for(int n=0;n<19;n++) Check(loaded.Restart() && loaded.Pour(0,2));
+    for(int n=0;n<9;n++) Check(loaded.Restart() && loaded.Pour(0,2));
     Check(!loaded.Restart() && loaded.Attempts==0 && loaded.BuyAttempt() && loaded.Gems==140);
     clock.Seconds=3599;
     Check(!loaded.Recover() && loaded.NextAttempt==1);
@@ -798,7 +895,7 @@ try
     fixture[5]=3;
     File.WriteAllBytes(file,fixture);
     three=Workshop.Load(file,clock);
-    Check(three.Complete(0) && three.Gems==13 && three.Energy==201 && three.Xp==3);
+    Check(three.Complete(0) && three.Gems==15 && three.Energy==203 && three.Xp==3);
     for(int tier=2;tier<=10;tier++)
     {
         fixture[77]=fixture[78]=(byte)(tier+1);
@@ -807,8 +904,8 @@ try
         File.WriteAllBytes(file,fixture);
         var priced=Workshop.Load(file,clock);
         Check(priced.Points(0)==2*new[]{1,2,3,4,5,6,8,10,12}[tier-2]);
-        Check(priced.Bonus(0)==2*new[]{1,3,5,10,20,50,75,100,250}[tier-2]);
-        Check(priced.Bonus(0,true)==new[]{1,2,3,4,5,6,8,10,25}[tier-2]);
+        Check(priced.Bonus(0)==4*new[]{1,3,5,10,20,50,75,100,250}[tier-2]);
+        Check(priced.Bonus(0,true)==2*new[]{1,2,3,4,5,6,8,10,25}[tier-2]);
     }
     BitConverter.GetBytes(3).CopyTo(fixture,0);
     fixture[77]=2;
@@ -885,9 +982,9 @@ try
     Check(fresh.HasPassword && fresh.Refill("secret1",300,1000) && fresh.Slots==2 && fresh.Gems==1250 && fresh.Energy==500);
     Check(!fresh.Refill("secret1",301,1) && !fresh.Refill("secret1",1,1001));
     Check(fresh.Flasks.Pour(0,2) && !fresh.RefillFlasks("wrong",1,1000));
-    Check(fresh.Flasks.Attempts==19 && fresh.Flasks.Gems==250 && fresh.RefillFlasks("secret1",1,1000));
-    Check(fresh.Flasks.Attempts==20 && fresh.Flasks.Gems==1250 && fresh.Gems==1250);
-    int previous=1;
+    Check(fresh.Flasks.Attempts==9 && fresh.Flasks.Gems==250 && fresh.RefillFlasks("secret1",1,1000));
+    Check(fresh.Flasks.Attempts==10 && fresh.Flasks.Gems==1250 && fresh.Gems==1250);
+    int previous=1, delivered=0;
     for(int n=0;n<100 && game.Level<100;n++)
     {
         for(int slot=0;slot<game.OrderCount;slot++)
@@ -910,12 +1007,13 @@ try
         File.WriteAllBytes(file,data);
         game=Workshop.Load(file,clock);
         int gems=game.Gems;
-        Check(game.Bonus(0)==1000 && game.Complete(0));
+        Check(game.Bonus(0)==1000 && game.Bonus(0,true)==50 && game.Complete(0));
+        delivered++;
         MergeGenerators(game);
         Check(game.Level>=previous && game.Gems==gems+1000+Enumerable.Range(previous+1,game.Level-previous).Sum(Workshop.LevelGems));
         previous=game.Level;
     }
-    Check(game.Level==100 && game.MaxEnergy==695 && game.Jokers==33 && game.Energy==10230);
+    Check(game.Level==100 && game.MaxEnergy==695 && game.Jokers==33 && game.Energy==10230+50*delivered);
     Check(Enumerable.Range(0,4).All(f=>game.Rank(f)==6));
     Check(game.HasBoxOrder && game.Length(Workshop.BoxOrder) is 1 or 2);
     int order=Workshop.BoxOrder;
@@ -962,9 +1060,9 @@ foreach(string key in "spawn merge upgrade order cardFlip cardBack pair pairWin 
     Check(reader.ReadUInt32()==0x46464952 && reader.ReadUInt32()+8==wav.Length && reader.ReadUInt32()==0x45564157);
 }
 Console.WriteLine($"Audio resources passed: {effects.Length}");
-if(args is ["--desktop",var output])
+if(args is ["--desktop" or "--puzzle600",var output])
 {
-    DesktopChecks.Run(output,OldBoard);
+    DesktopChecks.Run(output,OldBoard,args[0]=="--puzzle600");
     return;
 }
 var played = new List<string>();
@@ -1062,7 +1160,7 @@ if (args.Length>0)
         shell.MouseMove(ChestPoint(356));
         shell.MouseUp(ChestPoint(356),MouseButton.Left);
         Pump(150);
-        Check(thread.Game.Strand.Count==0 && thread.Game.Attempts==20);
+        Check(thread.Game.Strand.Count==0 && thread.Game.Attempts==10);
         thread.ResetScroll();
         int pageIndex=0;
         void TapBead(int box)
@@ -1272,21 +1370,21 @@ try
     var cardPoint=cards.TranslatePoint(new Point(360+(cardPosition.X-6)*64,355+(cardPosition.Y-6)*64),shell)!.Value;
     shell.MouseDown(cardPoint,MouseButton.Left);
     shell.MouseUp(cardPoint,MouseButton.Left);
-    Check(cards.Busy && cards.Game.Attempts==19);
+    Check(cards.Busy && cards.Game.Attempts==9);
     Snapshot("triples-row");
     ClickButton("Undo");
     Pump(100);
     ClickButton("Accept");
     Pump(400);
-    Check(cards.Game.Row.Length==0 && cards.Game.Gems==230 && cards.Game.Attempts==19);
+    Check(cards.Game.Row.Length==0 && cards.Game.Gems==230 && cards.Game.Attempts==9);
     var cardSave=Workshop.Load(mergeFile);
     Check(cardSave.SetPassword("secret1") && cardSave.RefillTriples("secret1",1,500));
     var deck=cardSave.Triples;
-    Check(deck.Attempts==20 && deck.Gems==730 && cardSave.Flasks.Gems==250);
+    Check(deck.Attempts==10 && deck.Gems==730 && cardSave.Flasks.Gems==250);
     for(int level=1;level<100;level++)
     {
         for(int i=deck.Count-1;i>=0;i--) Check(deck.Pick(i));
-        Check(deck.Next() && (deck.Attempts==20 || deck.BuyAttempt()));
+        Check(deck.Next() && (deck.Attempts==10 || deck.BuyAttempt()));
     }
     cardSave.Save(mergeFile);
     shell.Content=new TriplesPage(mergeFile);
@@ -1337,7 +1435,7 @@ try
     ClickButton("Accept");
     Pump(900);
     var resetCards=Workshop.Load(mergeFile);
-    Check(resetCards.Triples.Level==1 && resetCards.Triples.Attempts==20 && resetCards.Triples.Gems==250 && resetCards.HasPassword);
+    Check(resetCards.Triples.Level==1 && resetCards.Triples.Attempts==10 && resetCards.Triples.Gems==250 && resetCards.HasPassword);
     new Workshop().Save(mergeFile);
     var matchPage=new CrystalsPage(mergeFile);
     shell.Content=matchPage;
@@ -1507,7 +1605,7 @@ try
     Pump(150);
     Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(shell).OfType<TextBox>().Single().Text="secret1";
     ClickButton("Подтвердить");
-    Check(Workshop.Load(mergeFile).Flasks.Gems==350 && Workshop.Load(mergeFile).Flasks.Attempts==20);
+    Check(Workshop.Load(mergeFile).Flasks.Gems==350 && Workshop.Load(mergeFile).Flasks.Attempts==10);
     var filled=OldBoard(mergeFile,TimeProvider.System);
     for(int i=4;i<4+Workshop.Count;i++) if(filled[i]==0) filled[i]=2;
     File.WriteAllBytes(mergeFile,filled);
@@ -1646,7 +1744,7 @@ try
     Pump(1050);
     Check(!dualBoard.IsPouring && played.Count(x=>x.StartsWith("pour"))==2);
     var saved=Workshop.Load(flaskFile,clock).Flasks;
-    Check(saved.Moves==2 && saved.Height(3)==1 && saved.Attempts==19);
+    Check(saved.Moves==2 && saved.Height(3)==1 && saved.Attempts==9);
     Check(saved.BuyExtra() && saved.ExtraCount==2 && saved.Gems==50 && !saved.BuyExtra());
     Check(saved.Restart() && saved.Count==5 && saved.Capacity(3)==1 && saved.Capacity(4)==1);
     GameAudio.Play=null;
@@ -1699,7 +1797,7 @@ try
     ClickButton("Accept");
     Pump(150);
     var reset=Workshop.Load(flaskFile,clock);
-    Check(reset.Flasks.Level==1 && reset.Flasks.Gems==250 && reset.Flasks.Attempts==20);
+    Check(reset.Flasks.Level==1 && reset.Flasks.Gems==250 && reset.Flasks.Attempts==10);
     Check(!reset.Flasks.Extra && !reset.Flasks.Active && !reset.Flasks.Won && reset.Flasks.Moves==0);
     Check(reset.Profile.Stars==original.Profile.Stars && reset.Gems==original.Gems);
     Check(Enumerable.Range(0,Workshop.Count).All(i=>reset[i]==original[i]));

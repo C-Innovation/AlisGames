@@ -80,7 +80,17 @@ public sealed class PlayerProfiles
         if(!Same(confirmation.Trim(),player.Name)) throw new ArgumentException("Имя не совпадает.");
         var previous=players;
         Commit(players.Where(p=>p!=player).ToArray());
-        try { File.Delete(FileFor(player)); }
+        try
+        {
+            string album=FileFor(player)+".pictures";
+            if(Directory.Exists(album))
+            {
+                foreach(string file in Directory.EnumerateFiles(album,"*.png"))
+                    if(int.TryParse(Path.GetFileNameWithoutExtension(file),out int id) && id>=175) File.Delete(file);
+                if(!Directory.EnumerateFileSystemEntries(album).Any()) Directory.Delete(album);
+            }
+            File.Delete(FileFor(player));
+        }
         catch(IOException) { Commit(previous); throw; }
         catch(UnauthorizedAccessException) { Commit(previous); throw; }
     }

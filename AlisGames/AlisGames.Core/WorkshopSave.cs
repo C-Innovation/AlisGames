@@ -46,6 +46,13 @@ public sealed partial class Workshop
         return true;
     }
 
+    public bool RefillPuzzle(string password,int attempts,int gems)
+    {
+        if(attempts<0 || attempts>Puzzle.AttemptLimit || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
+        Puzzle.AddResources(attempts,gems);
+        return true;
+    }
+
     public bool RefillHoney(string password,int attempts,int gems)
     {
         if(attempts is <0 or >AttemptGame.MaxAttempts || gems is <1 or >MaxGemGift || !CheckPassword(password)) return false;
@@ -74,7 +81,7 @@ public sealed partial class Workshop
         {
             int format=beads==null ? (triples==null ? 15 : 16) : (triples==null ? 19 : 20);
             bool extended=HasBoxOrder || Boxes>0 || cells.Any(x=>(x&127)>=Box) || storage.Any(x=>x>=Box) || Flasks.HasMoreScores;
-            w.Write(format+(extended ? 6 : 0)+(honey==null ? 0 : honey.OldLayout ? 200 : 300));
+            w.Write((HasPuzzle ? 2000 : 0)+format+(extended ? 6 : 0)+(HasHoney ? 400 : 0));
             w.Write(cells);
             w.Write(storage);
             w.Write(orders,0,6);
@@ -111,6 +118,8 @@ public sealed partial class Workshop
                 w.Write(energyMask[BoxOrder]);
             }
             honey?.Write(w);
+            puzzle?.Write(w);
+            if(HasPuzzle) Profile.WritePuzzleGoals(w);
             w.Write(salt);
             w.Write(digest);
         }
@@ -143,6 +152,11 @@ public sealed partial class Workshop
         {
             if (stream.Length < 4) throw new InvalidDataException();
             version = r.ReadInt32();
+            bool hasPuzzle=version>=1000;
+            bool puzzleGoals=version>=2000;
+            if(hasPuzzle) version-=puzzleGoals ? 2000 : 1000;
+            bool balanced=version is 415 or 416 or 419 or 420 or 421 or 422 or 425 or 426;
+            if(balanced) version-=100;
             bool expanded=version is 315 or 316 or 319 or 320 or 321 or 322 or 325 or 326;
             if(expanded) version-=100;
             bool honeyGoals=version is 215 or 216 or 219 or 220 or 221 or 222 or 225 or 226;
@@ -158,7 +172,8 @@ public sealed partial class Workshop
             if(hasBeads) version-=2;
             manual=version is 15 or 16;
             if(manual) version=version==15 ? 12 : 14;
-            if (!(version == 2 && stream.Length is 111 or 159 ||
+            if (!(hasPuzzle && manual && stream.Length is >=650 and <=1000000 ||
+                  version == 2 && stream.Length is 111 or 159 ||
                   version == 3 && stream.Length is 152 or 200 ||
                   version == 4 && stream.Length is 158 or 206 ||
                   version == 5 && (stream.Length - GameProfile.Size) is 158 or 206 ||
@@ -235,7 +250,9 @@ public sealed partial class Workshop
                     g.orders[9]!=0 && (g.orders[9] is >81 or Joker || Tier(g.orders[9])<2)))
                     throw new InvalidDataException();
             }
-            if(hasHoney) g.Honey.Read(r,honeyGoals,expanded);
+            if(hasHoney) g.Honey.Read(r,honeyGoals,expanded,balanced);
+            if(hasPuzzle) g.Puzzle.Read(r);
+            if(puzzleGoals) g.Profile.ReadPuzzleGoals(r);
             if (stream.Length-stream.Position is not (0 or 48)) throw new InvalidDataException();
             if (stream.Position < stream.Length)
             {

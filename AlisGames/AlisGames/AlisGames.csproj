@@ -15,7 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Puzzles\*.png" />
   </ItemGroup>
 
   <ItemGroup>

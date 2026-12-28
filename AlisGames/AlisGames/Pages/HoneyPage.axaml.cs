@@ -151,9 +151,9 @@ public partial class HoneyPage : BasePage
 
     private void UpdateAttempts()
     {
-        Lives.Content=$"♥ {G.Attempts}/20  +";
+        Lives.Content=$"♥ {G.Attempts}/{AttemptGame.MaxAttempts}  +";
         int seconds=G.NextAttempt;
-        Stats.Text=$"Цель {G.Target}  ·  +{G.Reward} ◆"+(G.Attempts<20 ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : "");
+        Stats.Text=$"Цель {G.Target}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : "");
     }
 
     private void Update()
@@ -239,7 +239,7 @@ public partial class HoneyPage : BasePage
         if (Board.Busy) return;
         resetting=true;
         Ask("Начать «Самоцветные соты» с уровня 1?",
-            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 обычных алмазов и 20 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
+            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 обычных алмазов и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
             "Сбросить и начать игру",()=>
             {
                 G.NewGame();
@@ -258,8 +258,8 @@ public partial class HoneyPage : BasePage
     }
     private void BuyLife(object? sender,RoutedEventArgs? e)
     {
-        if(G.Attempts==20) { Hint.Text="Все 20 попыток доступны. Восстановление — одна в час."; return; }
-        Purchase("Добавить попытку?","Одна попытка восстанавливается каждый час. Максимум — 20.",Honeycomb.AttemptCost,G.BuyAttempt);
+        if(G.Attempts>=AttemptGame.MaxAttempts) { Hint.Text="Все 10 попыток доступны. Восстановление — одна в час."; return; }
+        Purchase("Добавить попытку?","Одна попытка восстанавливается каждый час. Максимум — 10.",Honeycomb.AttemptCost,G.BuyAttempt);
     }
     private void Trade(object? sender,RoutedEventArgs e)
     {

@@ -39,6 +39,7 @@ internal sealed class ParentForm : StackPanel
             ApplicationPage.Flasks=>game.Flasks,
             ApplicationPage.Triples=>game.Triples,
             ApplicationPage.Beads=>game.Beads,
+            ApplicationPage.Puzzle=>game.Puzzle,
             ApplicationPage.Honey=>game.Honey,
             _=>null
         };
@@ -52,7 +53,7 @@ internal sealed class ParentForm : StackPanel
         else
         {
             resource=attempts!=null
-                ? Amount("Попытки",0,AttemptGame.MaxAttempts-attempts.Attempts,1)
+                ? Amount("Попытки",0,attempts.AttemptLimit-attempts.Attempts,1)
                 : Amount("Энергия",1,Workshop.MaxEnergyGift,100);
             gems=Amount("Алмазы",1,Workshop.MaxGemGift,100);
             Label("Родительский пароль");
@@ -78,7 +79,8 @@ internal sealed class ParentForm : StackPanel
             }
             int count=(int)resource!.Value, diamonds=(int)gems!.Value;
             int before=attempts?.Attempts??0;
-            bool ok=page==ApplicationPage.Honey ? game.RefillHoney(input,count,diamonds) :
+            bool ok=page==ApplicationPage.Puzzle ? game.RefillPuzzle(input,count,diamonds) :
+                page==ApplicationPage.Honey ? game.RefillHoney(input,count,diamonds) :
                 page==ApplicationPage.Beads ? game.RefillBeads(input,count,diamonds) :
                 page==ApplicationPage.Triples ? game.RefillTriples(input,count,diamonds) :
                 page==ApplicationPage.Flasks ? game.RefillFlasks(input,count,diamonds) :

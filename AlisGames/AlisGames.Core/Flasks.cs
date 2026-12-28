@@ -263,8 +263,8 @@ public sealed class Flasks : AttemptGame
     internal void Read(BinaryReader r,int version)
     {
         if(version==6) Level=r.ReadInt32();
-        Gems=r.ReadInt32(); Attempts=r.ReadInt32(); stamp=r.ReadInt64();
-        if(Gems<0 || Attempts is <0 or >MaxAttempts || stamp<0) throw new InvalidDataException();
+        Gems=r.ReadInt32(); Attempts=ReadAttempts(r.ReadInt32()); stamp=r.ReadInt64();
+        if(Gems<0 || stamp<0) throw new InvalidDataException();
         if(version==6)
         {
             ReadBoard(r,true);

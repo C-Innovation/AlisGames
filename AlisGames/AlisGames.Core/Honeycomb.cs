@@ -19,15 +19,16 @@ public sealed class Honeycomb : AttemptGame
     public int Score {get;private set;}
     public bool Active {get;private set;}
     public bool Won=>Score>=Target;
-    private bool legacy;
-    internal bool OldLayout { get; private set; }
-    public int Target=>legacy ? (Level<=4 ? 50+100*(Level-1) : 350+10*(Level-4)) : OldLayout ? OriginalTarget(Level) : TargetAt(Level);
+    private enum Layout : byte { Current, Original, Expanded }
+    private Layout layout;
+    public int Target=>TargetAt(Level);
     private static int OriginalTarget(int level)=>50+10*((level-1)*3/4);
-    public static int TargetAt(int level)=>OriginalTarget(level)+5*Math.Max(0,level-30);
+    private static int ExpandedTarget(int level)=>OriginalTarget(level)+5*Math.Max(0,level-30);
+    public static int TargetAt(int level)=>2*ExpandedTarget(level);
     public static int ColorsAt(int level)=>level switch
     {
-        <3=>4, <8=>5, <16=>6, <30=>7, <45=>8, <62=>9, <80=>10,
-        <100=>11, <123=>12, <148=>13, <175=>14, _=>15
+        <3=>4, <8=>5, <16=>6, <25=>7, <35=>8, <45=>9, <55=>10,
+        <65=>11, <75=>12, <87=>13, <100=>14, _=>15
     };
     public int Count=>Cells.Length;
     public bool Full=>!Enumerable.Range(0,Count).Any(Free);
@@ -39,16 +40,18 @@ public sealed class Honeycomb : AttemptGame
 
     public Honeycomb(GameProfile profile,TimeProvider clock):base(profile,clock)=>Start();
 
-    private void Start(bool oldLayout=false)
+    private void Start(Layout shape=Layout.Current)
     {
-        OldLayout=oldLayout;
-        legacy=false;
+        layout=shape;
+        bool oldLayout=shape==Layout.Original;
+        bool current=shape==Layout.Current;
         Score=batch=0;
         Active=false;
         Steps.Clear();
         int width=Level==1 ? 3 : Level<=3 ? 4 : Math.Min(11,5+(Level-4)/27);
         int height=Level<=2 ? 3 : Math.Min(12,4+(Level-3)/23);
-        if(!oldLayout && Level>=4) { width=5; height=4; }
+        if(current) width=height=3;
+        else if(!oldLayout && Level>=4) { width=5; height=4; }
         var cells=new List<Cell>();
         for(int q=0;q<width;q++)
         for(int y=0;y<height;y++)
@@ -57,11 +60,12 @@ public sealed class Honeycomb : AttemptGame
         if(!oldLayout && Level>=4)
         {
             // Complete one centred row or column at a time, keeping existing coordinates.
-            while(cells.Count<Level+17)
+            int size=current ? 9+3*((Level-1)/3) : Level+17;
+            while(cells.Count<size)
             {
                 bool row=height<width;
                 int length=row ? width : height;
-                for(int k=0;k<length && cells.Count<Level+17;k++)
+                for(int k=0;k<length && cells.Count<size;k++)
                 {
                     int offset=(length-1)/2+(k%2==0 ? -k/2 : (k+1)/2);
                     int q=row ? offset : width;
@@ -78,9 +82,11 @@ public sealed class Honeycomb : AttemptGame
             new Random(7841+Level).Shuffle(ids);
             for(int j=0;j<locks;j++)
             {
-                int need=Math.Max(10,Target*(j+1)/(locks+2)/5*5);
+                int goal=current ? Target : oldLayout ? OriginalTarget(Level) : ExpandedTarget(Level);
+                int need=Math.Max(10,goal*(j+1)/(locks+2)/5*5);
                 if(!oldLayout && Level>30)
-                    need=5*(int)(Target*(.04+.9*(j+1)/(locks+1))/5);
+                    need=5*(int)(goal*(.04+.9*(j+1)/(locks+1))/5);
+                if(current) need=Math.Min(goal-5,5*(int)Math.Ceiling(need*1.05/5));
                 Cells[ids[j]]=Cells[ids[j]] with { Unlock=need };
             }
         }
@@ -103,7 +109,7 @@ public sealed class Honeycomb : AttemptGame
     private void Deal()
     {
         var random=new Random(unchecked(317*Level+7919*batch++));
-        int colors=legacy ? Math.Min(8,Level+2) : ColorsAt(Level);
+        int colors=ColorsAt(Level);
         double progress=Math.Min(1,(double)Score/Target);
         for(int i=Count;i<Count+3;i++)
         {
@@ -113,12 +119,12 @@ public sealed class Honeycomb : AttemptGame
             int n=random.Next(100)<16 ? random.Next(1,3) : random.Next(3,8);
             byte top=(byte)random.Next(1,colors+1);
             // Show newly unlocked colours immediately instead of waiting for a random draw.
-            if(!legacy && Level==1 && batch==1) top=(byte)(i-Count+1);
-            if(!legacy && i==Count && (Level==1 && batch==2 || batch==1 && colors>ColorsAt(Level-1)))
+            if(Level==1 && batch==1) top=(byte)(i-Count+1);
+            if(i==Count && (Level==1 && batch==2 || batch==1 && colors>ColorsAt(Level-1)))
                 top=(byte)colors;
             int bands=1;
-            if(n>=2 && progress>=.18 && random.NextDouble()<.15+progress*.27+Level*.0008)
-                bands=Level>=25 && progress>=.60 && n>=6 && random.NextDouble()<.20 ? 3 : 2;
+            if(n>=2 && batch>1 && random.NextDouble()<.35+progress*.25+Math.Min(100,Level)*.001)
+                bands=Level>=20 && progress>=.40 && n>=5 && random.NextDouble()<.30 ? 3 : 2;
             int split=random.Next(1,Math.Max(2,n));
             if(bands==2 && n>=4 && random.Next(2)==0)
                 split=random.Next(2)==0 ? random.Next(1,3) : n-random.Next(1,3);
@@ -278,16 +284,26 @@ public sealed class Honeycomb : AttemptGame
     internal void Write(BinaryWriter w)
     {
         w.Write(Level); w.Write(Gems); w.Write(Attempts); w.Write(stamp); w.Write(Sound);
-        w.Write(Active); w.Write(Score); w.Write(batch); w.Write(legacy);
+        w.Write(Active); w.Write(Score); w.Write(batch); w.Write((byte)layout);
         foreach(var pile in piles) { w.Write(pile.Count); w.Write(pile.ToArray()); }
     }
-    internal void Read(BinaryReader r,bool current,bool expanded)
+    internal void Read(BinaryReader r,bool current,bool expanded,bool balanced)
     {
-        Level=r.ReadInt32(); Gems=r.ReadInt32(); Attempts=r.ReadInt32(); stamp=r.ReadInt64(); Sound=r.ReadBoolean();
-        if(Level is <1 or >LastLevel || Attempts is <0 or >MaxAttempts || Gems<0 || stamp<0) throw new InvalidDataException();
-        Start(!expanded);
-        Active=r.ReadBoolean(); Score=r.ReadInt32(); batch=r.ReadInt32();
-        legacy=current ? r.ReadBoolean() : Active;
+        Level=r.ReadInt32(); Gems=r.ReadInt32(); Attempts=ReadAttempts(r.ReadInt32()); stamp=r.ReadInt64(); Sound=r.ReadBoolean();
+        if(Level is <1 or >LastLevel || Gems<0 || stamp<0) throw new InvalidDataException();
+        bool active=r.ReadBoolean();
+        int score=r.ReadInt32(), deals=r.ReadInt32();
+        byte flag=current ? r.ReadByte() : (byte)(active ? 1 : 0);
+        if(flag>(balanced ? 2 : 1)) throw new InvalidDataException();
+        Start(balanced ? (Layout)flag : expanded ? Layout.Expanded : Layout.Original);
+        Active=active; Score=score; batch=deals;
+        // A completed level must stay completed without paying the prize twice.
+        if(!balanced)
+        {
+            int former=flag==1 ? (Level<=4 ? 50+100*(Level-1) : 350+10*(Level-4))
+                : expanded ? ExpandedTarget(Level) : OriginalTarget(Level);
+            if(Score>=former) Score=Math.Max(Target,Score);
+        }
         if(Score<0 || Score>Target+Count*Count*20 || batch<1) throw new InvalidDataException();
         for(int i=0;i<piles.Length;i++)
         {
@@ -297,7 +313,7 @@ public sealed class Honeycomb : AttemptGame
             if(data.Length!=n || data.Any(c=>c is <1 or >15)) throw new InvalidDataException();
             piles[i]=new(data);
         }
-        if(!expanded && !Changed && Score==0) Start();
+        if(layout!=Layout.Current && !Changed && Score==0) Start();
         Recover();
     }
 }

@@ -123,8 +123,8 @@ public sealed class Beads : AttemptGame
     }
     internal void Read(BinaryReader r,bool multiple)
     {
-        Level=r.ReadInt32(); Gems=r.ReadInt32(); Attempts=r.ReadInt32(); stamp=r.ReadInt64();
-        if(Level is <1 or >LastLevel || Gems<0 || Attempts is <0 or >MaxAttempts || stamp<0) throw new InvalidDataException();
+        Level=r.ReadInt32(); Gems=r.ReadInt32(); Attempts=ReadAttempts(r.ReadInt32()); stamp=r.ReadInt64();
+        if(Level is <1 or >LastLevel || Gems<0 || stamp<0) throw new InvalidDataException();
         strand.Clear();
         Sound=r.ReadBoolean(); Active=r.ReadBoolean(); Won=r.ReadBoolean();
         Threads=multiple ? r.ReadByte() : 1;

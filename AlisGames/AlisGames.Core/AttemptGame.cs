@@ -4,7 +4,10 @@ namespace AlisGames.Core;
 
 public abstract class AttemptGame
 {
-    public const int LastLevel=200, MaxAttempts=20, AttemptCost=100;
+    public const int LastLevel=200, MaxAttempts=10, AttemptCost=100;
+    public virtual int AttemptLimit=>MaxAttempts;
+    public virtual int Interval=>3600;
+    public virtual int Price=>AttemptCost;
     protected readonly GameProfile profile;
     protected readonly TimeProvider clock;
     protected long stamp;
@@ -13,7 +16,7 @@ public abstract class AttemptGame
     public int Gems { get; protected set; }=250;
     public int Attempts { get; protected set; }=MaxAttempts;
     public bool Sound { get; set; }=true;
-    public int NextAttempt => Attempts==MaxAttempts ? 0 : (int)Math.Clamp(3600-(Now-stamp),0,3600);
+    public int NextAttempt => Attempts==AttemptLimit ? 0 : (int)Math.Clamp(Interval-(Now-stamp),0,Interval);
 
     protected AttemptGame(GameProfile profile,TimeProvider clock)
     {
@@ -32,28 +35,32 @@ public abstract class AttemptGame
         >100=>25*(12+(level-101)/25+level/10+2),
         _=>25*((LegacyFlaskLayouts.All[level-1].Length+1)/5 + level/10 + (HiddenAt(level) ? 2 : 0))
     };
+    // Earlier saves allowed up to 20 attempts.
+    protected int ReadAttempts(int saved)=>saved is >=0 and <=20
+        ? Math.Min(saved,AttemptLimit) : throw new System.IO.InvalidDataException();
+
     public bool Recover()
     {
         long now=Now;
-        if (Attempts==MaxAttempts || now<stamp) { stamp=now; return false; }
-        int gain=(int)Math.Min(MaxAttempts-Attempts,(now-stamp)/3600);
+        if (Attempts==AttemptLimit || now<stamp) { stamp=now; return false; }
+        int gain=(int)Math.Min(AttemptLimit-Attempts,(now-stamp)/Interval);
         Attempts+=gain;
-        stamp=Attempts==MaxAttempts ? now : stamp+3600*gain;
+        stamp=Attempts==AttemptLimit ? now : stamp+Interval*gain;
         return gain>0;
     }
 
     internal void AddResources(int attempts,int gems)
     {
         Recover();
-        Attempts=Math.Min(MaxAttempts,Attempts+attempts);
+        Attempts=Math.Min(AttemptLimit,Attempts+attempts);
         Gems+=gems;
     }
 
     public bool BuyAttempt()
     {
         Recover();
-        if (Attempts>=MaxAttempts || Gems<AttemptCost) return false;
-        Gems-=AttemptCost;
+        if (Attempts>=AttemptLimit || Gems<Price) return false;
+        Gems-=Price;
         Attempts++;
         return true;
     }

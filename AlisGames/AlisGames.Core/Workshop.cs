@@ -48,6 +48,9 @@ public sealed partial class Workshop
     public int Needed => Math.Min(250,60+10*(Level-1));
     public int Gems { get; private set; } = 250;
     public Crystals Crystals { get; private set; }
+    private PuzzleGame? puzzle;
+    public PuzzleGame Puzzle=>puzzle??=new PuzzleGame(Profile,clock);
+    public bool HasPuzzle=>puzzle!=null;
     private Honeycomb? honey;
     public Honeycomb Honey=>honey??=new Honeycomb(Profile,clock);
     public bool HasHoney=>honey!=null;
@@ -306,7 +309,7 @@ public sealed partial class Workshop
 
     public Workshop Restart() => new Workshop(random, clock)
     {
-        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, triples = this.triples, beads = this.beads, honey = this.honey, salt = this.salt, digest = this.digest, Sound = this.Sound
+        Profile = this.Profile, Crystals = this.Crystals, Flasks = this.Flasks, triples = this.triples, beads = this.beads, honey = this.honey, puzzle = this.puzzle, salt = this.salt, digest = this.digest, Sound = this.Sound
     };
 
     // Simulate on a copy so the quote and the actual transaction use identical cascades.
@@ -368,7 +371,7 @@ public sealed partial class Workshop
     {
         if(index==BoxOrder)
         {
-            energyMask[index]=(byte)random.Next(4);
+            energyMask[index]=0; // Reserved for older save formats.
             orders[8]=(byte)(random.Next(4)==0 ? 76+random.Next(3,6) : Box+random.Next(3,Math.Min(10,5+Level/12)+1));
             orders[9]=0;
             if(random.Next(2)==1)
@@ -383,7 +386,7 @@ public sealed partial class Workshop
         var families = Enumerable.Range(0,4).Where(f => Rank(f)>0).ToArray();
         int length = random.Next(10) == 0 ? 3 : 2;
         third[index] = 0;
-        energyMask[index] = (byte)random.Next(1 << length);
+        energyMask[index] = 0;
         for (int j = 0; j < length; j++)
         {
             int f = families[random.Next(families.Length)];
@@ -409,10 +412,10 @@ public sealed partial class Workshop
     private int Collected(int i, byte[] field) => Enumerable.Range(0,Length(i)).Count(j => Ready(i,j,field));
     public int Collected(int i) => Collected(i,cells);
     public bool Ready(int i) => (i==BoxOrder ? HasBoxOrder : i>=0 && i<OrderCount) && Collected(i) == Length(i);
-    public bool GivesEnergy(int i,int j) => (energyMask[i] & (1<<j)) != 0;
-    public int ItemReward(int i,int j) => (i==BoxOrder ? 3 : 1)* (GivesEnergy(i,j) ? EnergyRates : GemRates)[Tier(Request(i,j))];
-    public int Bonus(int i, bool energy=false) => Enumerable.Range(0,Length(i))
-        .Where(j => GivesEnergy(i,j)==energy).Sum(j => ItemReward(i,j));
+    public int ItemReward(int i,int j,bool energy=false) =>
+        (i==BoxOrder ? 3 : 1)*(energy ? EnergyRates : GemRates)[Tier(Request(i,j))];
+    public int Bonus(int i,bool energy=false) =>
+        Enumerable.Range(0,Length(i)).Sum(j=>ItemReward(i,j,energy));
     private static readonly int[] XpRates = [0,0,1,2,3,4,5,6,8,10,12];
     public int Points(int i) => (i==BoxOrder ? 3 : 1)* Enumerable.Range(0,Length(i)).Sum(j => XpRates[Tier(Request(i,j))]);
 

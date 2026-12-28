@@ -316,9 +316,9 @@ public sealed class Triples : AttemptGame
 
     internal void Read(BinaryReader r,int version)
     {
-        Level=r.ReadInt32(); Gems=r.ReadInt32(); Attempts=r.ReadInt32(); stamp=r.ReadInt64(); Sound=r.ReadBoolean();
+        Level=r.ReadInt32(); Gems=r.ReadInt32(); Attempts=ReadAttempts(r.ReadInt32()); stamp=r.ReadInt64(); Sound=r.ReadBoolean();
         Active=r.ReadBoolean(); last=r.ReadInt32(); source=r.ReadInt32();
-        if(Level is <1 or >LastLevel || Gems<0 || Attempts is <0 or >MaxAttempts || stamp<0) throw new InvalidDataException();
+        if(Level is <1 or >LastLevel || Gems<0 || stamp<0) throw new InvalidDataException();
         int size=version>=14 ? r.ReadInt32() : OldSize(Level);
         if(size!=Size && size!=OldSize(Level)) throw new InvalidDataException();
         slots=new Slot[size]; original=new byte[size]; faces=new byte[size]; places=new int[size];

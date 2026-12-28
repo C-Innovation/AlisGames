@@ -13,6 +13,10 @@ public sealed class GameButton : Button
     protected override System.Type StyleKeyOverride => typeof(Button);
     private static readonly Dictionary<string,string> Paths = new()
     {
+        ["Увеличить"]="M15 15 L22 22 M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 M6 10 H14 M10 6 V14",
+        ["Уменьшить"]="M15 15 L22 22 M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 M6 10 H14",
+        ["Образец"]="M2 4 H22 V20 H2 Z M2 17 L9 10 14 15 17 12 22 17 M17 8 A1 1 0 1 1 15 8 A1 1 0 1 1 17 8",
+        ["Назад"]="M12 3 L3 12 12 21 M3 12 H22",
         ["Закрыть"]="M5 5 L19 19 M5 19 L19 5",
         ["Главное меню"]="M2 11 L12 2 22 11 M5 9 V22 H10 V15 H14 V22 H19 V9",
         ["Настройки"]="M3 6 H8 M12 6 H21 M3 17 H14 M18 17 H21 M8 3 H12 V9 H8 Z M14 14 H18 V20 H14 Z",

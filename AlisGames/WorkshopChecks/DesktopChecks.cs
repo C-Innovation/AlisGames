@@ -10,7 +10,7 @@ using Avalonia.VisualTree;
 
 internal static class DesktopChecks
 {
-    public static void Run(string directory, Func<string,TimeProvider,byte[]> oldBoard)
+    public static void Run(string directory, Func<string,TimeProvider,byte[]> oldBoard,bool onlyLargePuzzle=false)
     {
         Directory.CreateDirectory(directory);
         string path=Path.GetTempFileName();
@@ -58,6 +58,19 @@ internal static class DesktopChecks
         }
         try
         {
+            {
+                var large=new Workshop();
+                if(!large.Puzzle.Begin(0,5)) throw new Exception("600 piece puzzle start");
+                large.Save(path);
+                window.Content=new PuzzlePage(path);
+                Capture("puzzle-600",240);
+                for(int i=0;i<7;i++) Click("Увеличить");
+                Capture("puzzle-600-close",150);
+                Click("Образец");
+                Capture("puzzle-600-preview",120);
+                Click("Закрыть");
+                if(onlyLargePuzzle) return;
+            }
             foreach(var (w,h) in new[]{(900,600),(1366,768),(480,320)})
             {
                 window.Width=w; window.Height=h;
@@ -109,6 +122,75 @@ internal static class DesktopChecks
                 finally { temp.Delete(true); }
                 oldBoard(path,TimeProvider.System);
                 new Workshop().Save(path);
+                if(w==900)
+                {
+                    for(int id=0;id<175;id++)
+                    {
+                        using var stream=Avalonia.Platform.AssetLoader.Open(new Uri($"avares://AlisGames/Assets/Puzzles/HD/{id}.jpg"));
+                        using var image=new Avalonia.Media.Imaging.Bitmap(stream);
+                        if(image.PixelSize.Width<1440 || image.PixelSize.Height<960)
+                            throw new Exception($"Low puzzle resolution {id}: {image.PixelSize}");
+                    }
+                    Console.WriteLine("175 HD pictures decoded");
+                    var browse=new PuzzlePage(path);
+                    window.Content=browse;
+                    Capture("puzzle-groups",240);
+                    void Choose(int i)
+                    {
+                        var card=browse.FindControl<WrapPanel>("Gallery")!.Children[i];
+                        Tap(card.TranslatePoint(new Point(40,35),window)!.Value);
+                        Wait(120);
+                    }
+                    Choose(0);
+                    Capture("puzzle-gallery",120);
+                    Choose(3);
+                    Capture("puzzle-lock",120);
+                    Click("Закрыть");
+                    Choose(0);
+                    Capture("puzzle-ranks",120);
+                    Choose(0);
+                    if(!Workshop.Load(path).Puzzle.Active) throw new Exception("Puzzle start");
+                    Click("Завершить");
+                    var finish=browse.FindControl<Button>("Accept")!;
+                    Tap(finish.TranslatePoint(new Point(50,18),window)!.Value);
+                    Wait(120);
+                    var ended=Workshop.Load(path).Puzzle;
+                    if(ended.Active || ended.Attempts!=4) throw new Exception("Puzzle finish");
+                }
+                var puzzleSave=new Workshop();
+                puzzleSave.Puzzle.Begin(0,0);
+                puzzleSave.Save(path);
+                var puzzle=new PuzzlePage(path);
+                window.Content=puzzle;
+                Capture(prefix+"puzzle",240);
+                var puzzleBoard=puzzle.FindControl<PuzzleBoard>("Board")!;
+                Point PuzzlePoint(double x,double y)=>puzzleBoard.TranslatePoint(new Point(x,y),window)!.Value;
+                var pw=puzzleBoard.Bounds.Width;
+                var ph=puzzleBoard.Bounds.Height-47;
+                var firstPiece=puzzleBoard.TranslatePoint(puzzleBoard.PieceCenter(0),window)!.Value;
+                var bin=PuzzlePoint(pw/6,ph+22);
+                window.MouseDown(firstPiece,MouseButton.Left);
+                window.MouseMove(bin);
+                window.MouseUp(bin,MouseButton.Left);
+                Wait(120);
+                if(!Workshop.Load(path).Puzzle.Parts.Any(p=>p.Box==1)) throw new Exception("Puzzle storage");
+                Tap(bin);
+                Capture(prefix+"puzzle-box",120);
+                var boxPiece=PuzzlePoint(pw/2,ph/2);
+                window.MouseDown(boxPiece,MouseButton.Left);
+                window.MouseMove(bin);
+                window.MouseUp(bin,MouseButton.Left);
+                Wait(120);
+                if(Workshop.Load(path).Puzzle.Parts.Any(p=>p.Box!=0)) throw new Exception("Puzzle withdrawal");
+                Click("Образец");
+                Capture(prefix+"puzzle-preview",120);
+                Click("Закрыть");
+                Click("Увеличить");
+                Click("Уменьшить");
+                Click("Завершить");
+                Tap(new Point(3,3));
+                if(!Workshop.Load(path).Puzzle.Active) throw new Exception("Puzzle cancel");
+                new Workshop().Save(path);
                 var honeyPage=new HoneyPage(path);
                 window.Content=honeyPage;
                 Capture(prefix+"honey",180);
@@ -119,7 +201,7 @@ internal static class DesktopChecks
                 HoneyTap((floor+28)/2+.77*Math.Clamp(Math.Min(hw/10.2,floor/8.9),17,43));
                 Capture(prefix+"honey-flight",110);
                 Wait(480);
-                if(hb.Game.Attempts!=19) throw new Exception("Honey placement");
+                if(hb.Game.Attempts!=9) throw new Exception("Honey placement");
                 if(w==900)
                 {
                     var arm=honeyPage.FindControl<Button>("Store")!;
@@ -167,7 +249,7 @@ internal static class DesktopChecks
                     Wait(850);
                     BeadTap(115,367);
                     Wait(730);
-                    if(beads.Game.Strand.Count!=0 || beads.Game.Attempts!=19 || beads.Busy)
+                    if(beads.Game.Strand.Count!=0 || beads.Game.Attempts!=9 || beads.Busy)
                         throw new Exception("Bead return to hidden chest");
                     BeadTap(688,707);
                     Wait(850);

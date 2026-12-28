@@ -554,7 +554,8 @@ public partial class MagicPage : BasePage<MagicViewModel>
             int id = G.Request(i,j);
             var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
             row.Children.Add(Icon(id));
-            row.Children.Add(Text((G.GivesEnergy(i,j) ? "ϟ " : "◆ ")+G.ItemReward(i,j),G.GivesEnergy(i,j) ? EnergyColor : GemColor));
+            row.Children.Add(Text("◆ "+G.ItemReward(i,j),GemColor));
+            row.Children.Add(Text("ϟ "+G.ItemReward(i,j,true),EnergyColor));
             row.Children.Add(Text(Workshop.Name(id) + (G.Ready(i,j) ? " ✓" : " · нужен ещё")));
             Body.Children.Add(new Viewbox { Child = row, StretchDirection = StretchDirection.DownOnly });
         }
