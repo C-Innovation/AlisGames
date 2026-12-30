@@ -136,14 +136,14 @@ public partial class BeadsPage : BasePage
     {
         Lives.Content=$"♥ {G.Attempts}/{AttemptGame.MaxAttempts}  +";
         int seconds=G.NextAttempt;
-        Stats.Text=$"Бусин {G.Strand.Count}/{G.Count}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : "");
+        Currency.Set(Stats,$"Бусин {G.Strand.Count}/{G.Count}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : ""));
     }
 
     private void Update()
     {
         UpdateAttempts();
         Title.Text=$"Уровень {G.Level} / 200 ▾";
-        Balance.Text=$"◆ {G.Gems}";
+        Currency.Set(Balance,$"◆ {G.Gems}");
         Stars.Content=$"◈ {save.Profile.Stars}";
         Audio.Symbol=G.Sound ? "Выключить звук" : "Включить звук";
         Done.IsEnabled=!failed && !Board.Busy && G.Active && G.Strand.Count==G.Count;
@@ -214,7 +214,7 @@ public partial class BeadsPage : BasePage
         if (Board.Busy) return;
         resetting=true;
         Ask("Начать «Бусинки самоцветов» с уровня 1?",
-            "Ожерелье и текущий прогресс будут потеряны. Вы получите 250 обычных алмазов и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
+            "Ожерелье и текущий прогресс будут потеряны. Вы получите 250 ◆ и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
             "Сбросить и начать игру",()=>
             {
                 G.NewGame();
@@ -242,7 +242,7 @@ public partial class BeadsPage : BasePage
     }
     private void Trade(object? sender,RoutedEventArgs e)
     {
-        Ask("Обмен особого алмаза",$"Общий баланс  ◈ {save.Profile.Stars}\nОдин особый алмаз добавит 100 обычных в игре «Бусинки самоцветов».",
+        Ask("Обмен особого алмаза",$"Общий баланс  ◈ {save.Profile.Stars}\nОдин особый алмаз добавит 100 ◆ в игре «Бусинки самоцветов».",
             "1 ◈   →   100 ◆",()=>{ if(G.Exchange()) Commit(); },save.Profile.Stars>0 && !failed);
     }
     private void ShowLevels(object? sender,RoutedEventArgs e)

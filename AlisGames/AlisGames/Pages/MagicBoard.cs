@@ -23,6 +23,10 @@ public sealed class MagicBoard : Control
     public event Action<int>? CloneTapped;
     public int Selected { get; set; } = -1;
     public event Action<bool>? Changed;
+    public event Action<int>? Redeemed;
+    internal readonly IBrush?[] OrderColors=new IBrush?[128];
+    private long lastTap;
+    private int lastResource=-1;
     public event Action<int>? Cooling;
     public event Action? NoSpace, NoEnergy;
     public Canvas? DragLayer { get; set; }
@@ -212,7 +216,17 @@ public sealed class MagicBoard : Control
         if (store) { StoreRequested?.Invoke(pressed); return; }
         if (target < 0 || repeated) return;
         bool changed = false;
-        if (drag)
+        bool redeem=!drag && target==lastResource && target==Selected &&
+            Workshop.IsResource(Game[target]) && Environment.TickCount64-lastTap<=550;
+        lastResource=-1;
+        if(redeem)
+        {
+            int id=Game[target];
+            changed=Game.Redeem(target);
+            Selected=-1;
+            if(changed) Redeemed?.Invoke(id);
+        }
+        else if (drag)
         {
             bool pair = Game.CanMerge(pressed,target);
             changed = Game.Move(pressed, target);
@@ -231,6 +245,11 @@ public sealed class MagicBoard : Control
                     Cooling?.Invoke(Workshop.Family(Game[target]));
             }
             Selected = Game[target]==0 ? -1 : target;
+        }
+        else if(Workshop.IsResource(Game[target]))
+        {
+            lastResource=Selected=target;
+            lastTap=Environment.TickCount64;
         }
         else Selected = target == Selected || Game[target] == 0 ? -1 : target;
         Changed?.Invoke(changed);
@@ -260,7 +279,7 @@ public sealed class MagicBoard : Control
             int id = Game[i];
             bool match = focus >= 0 && Game.CanMerge(focus,i);
             var pen = i == focus || dragging && Index(position) == i ? Active : match ? Pair : null;
-            context.DrawRectangle(Tiles[i % 2], pen, new Rect(4, 4, 92, 92), 15, 15);
+            context.DrawRectangle((Game.IsClone(i) ? null : OrderColors[id]) ?? Tiles[i % 2], pen, new Rect(4, 4, 92, 92), 15, 15);
             double breath=1;
             if(i==hint.A || i==hint.B)
             {
@@ -306,7 +325,7 @@ public sealed class MagicBoard : Control
                 }
                 else if (generator)
                 {
-                    if(id==Workshop.Box)
+                    if(id is Workshop.Box or Workshop.ResourceBox)
                     {
                         context.DrawRectangle(Brushes.MidnightBlue,null,new Rect(25,72,43,26),9,9);
                         var count=new FormattedText(Game.Charges(i).ToString(),System.Globalization.CultureInfo.InvariantCulture,

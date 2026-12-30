@@ -21,7 +21,8 @@ public sealed class PuzzleBoard:Control
     bool initialFit;
     Point start;
     Vector pan,delta;
-    IPointer? pointer;
+    IPointer? pointer,second;
+    Point other;
     double zoom=1;
     public event Action<bool>? Changed;
     double W=>Bounds.Width;
@@ -57,11 +58,22 @@ public sealed class PuzzleBoard:Control
         if(W>1 && H>1) Fit();
         InvalidateVisual();
     }
-    public void Zoom(double factor)
+    Point ViewCenter=>new(W/2,H/2);
+    public void Zoom(double factor)=>ZoomAt(factor,ViewCenter,ViewCenter);
+    void ZoomAt(double factor,Point before,Point after)
     {
         initialFit=false;
         double next=Math.Clamp(zoom*factor,.04,16);
-        pan*=next/zoom; zoom=next; InvalidateVisual();
+        pan=(after-ViewCenter)-(before-ViewCenter-pan)*(next/zoom);
+        zoom=next;
+        InvalidateVisual();
+    }
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        var point=e.GetPosition(this);
+        if(g==null || !g.Active || pointer!=null || point.Y>=H || e.Delta.Y==0) return;
+        ZoomAt(Math.Pow(1.18,e.Delta.Y),point,point);
+        e.Handled=true;
     }
     public void Fit()
     {
@@ -165,6 +177,17 @@ public sealed class PuzzleBoard:Control
     }
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        if(pointer?.Type==PointerType.Touch && e.Pointer.Type==PointerType.Touch &&
+            second==null && pointer!=e.Pointer)
+        {
+            held=-1;
+            other=e.GetPosition(this);
+            second=e.Pointer;
+            second.Capture(this);
+            e.Handled=true;
+            InvalidateVisual();
+            return;
+        }
         if(!g.Active || pointer!=null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         start=e.GetPosition(this);
         if(box!=0 && start.X>=W-44 && start.Y<38) { Switch(0); return; }
@@ -200,6 +223,16 @@ public sealed class PuzzleBoard:Control
     }
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        if(second!=null && (e.Pointer==pointer || e.Pointer==second))
+        {
+            double distance=((Vector)(other-start)).Length;
+            var center=start+(other-start)*.5;
+            if(e.Pointer==pointer) start=e.GetPosition(this); else other=e.GetPosition(this);
+            double next=((Vector)(other-start)).Length;
+            if(distance>4 && next>4) ZoomAt(next/distance,center,start+(other-start)*.5);
+            e.Handled=true;
+            return;
+        }
         if(pointer!=e.Pointer) return;
         var p=e.GetPosition(this);
         if(held<0) pan+=p-start; else delta+=p-start;
@@ -208,10 +241,22 @@ public sealed class PuzzleBoard:Control
     }
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
-        held=-1; pointer=null; InvalidateVisual();
+        if(e.Pointer==second) second=null;
+        else if(e.Pointer==pointer)
+        {
+            pointer=second; start=other; second=null;
+        }
+        held=-1;
+        InvalidateVisual();
     }
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        if(second!=null && (e.Pointer==pointer || e.Pointer==second))
+        {
+            e.Pointer.Capture(null);
+            e.Handled=true;
+            return;
+        }
         if(pointer!=e.Pointer) return;
         var p=e.GetPosition(this);
         int id=held;

@@ -167,6 +167,26 @@ internal static class DesktopChecks
                 Point PuzzlePoint(double x,double y)=>puzzleBoard.TranslatePoint(new Point(x,y),window)!.Value;
                 var pw=puzzleBoard.Bounds.Width;
                 var ph=puzzleBoard.Bounds.Height-47;
+                double SpanOfPieces()=>((Vector)(puzzleBoard.PieceCenter(0)-puzzleBoard.PieceCenter(1))).Length;
+                double spanBefore=SpanOfPieces();
+                window.MouseWheel(PuzzlePoint(pw/2,ph/2),new Vector(0,1),default);
+                Wait(60);
+                if(SpanOfPieces()<=spanBefore) throw new Exception("Puzzle wheel zoom");
+                window.MouseWheel(PuzzlePoint(pw/2,ph/2),new Vector(0,-1),default);
+                Wait(60);
+                if(Math.Abs(SpanOfPieces()-spanBefore)>.01) throw new Exception("Puzzle wheel restore");
+                var leftTouch=PuzzlePoint(pw*.35,ph/2);
+                var rightTouch=PuzzlePoint(pw*.65,ph/2);
+                var fingerA=window.TouchBegin(leftTouch,default);
+                var fingerB=window.TouchBegin(rightTouch,default);
+                window.TouchMove(fingerB,PuzzlePoint(pw*.8,ph/2),default);
+                Wait(60);
+                if(SpanOfPieces()<=spanBefore+.01) throw new Exception("Puzzle pinch zoom");
+                window.TouchMove(fingerB,rightTouch,default);
+                window.TouchEnd(fingerA,leftTouch,default);
+                window.TouchEnd(fingerB,rightTouch,default);
+                Wait(60);
+                if(Math.Abs(SpanOfPieces()-spanBefore)>.01) throw new Exception("Puzzle pinch restore");
                 var firstPiece=puzzleBoard.TranslatePoint(puzzleBoard.PieceCenter(0),window)!.Value;
                 var bin=PuzzlePoint(pw/6,ph+22);
                 window.MouseDown(firstPiece,MouseButton.Left);
@@ -288,6 +308,13 @@ internal static class DesktopChecks
                 window.Content=magic;
                 Capture(prefix+"magic",180);
                 ResizeCheck("magic");
+                var balance=magic.FindControl<TextBlock>("Balance")!;
+                var gem=balance.GetVisualDescendants().OfType<Control>().First();
+                var orderCards=magic.FindControl<StackPanel>("Orders")!;
+                var firstOrder=orderCards.Children[0];
+                var strip=magic.FindControl<ScrollViewer>("OrderScroll")!;
+                if(Grid.GetRow(strip)!=1 || strip.Bounds.Y<magic.FindControl<Grid>("Surface")!.Children[0].Bounds.Bottom)
+                    throw new Exception("Workshop order strip overlaps balance");
                 if(magic.FindControl<StackPanel>("Orders")!.Children[0].Bounds.Width<120)
                     throw new Exception("Order width");
                 if(w==900) Capture("merge-hint",10200);
@@ -299,6 +326,10 @@ internal static class DesktopChecks
                 Capture(prefix+"drag",60);
                 window.MouseUp(second,MouseButton.Left);
                 Capture(prefix+"merge",95);
+                if(!balance.GetVisualDescendants().Contains(gem)) throw new Exception("Unchanged gem replaced");
+                if(firstOrder!=orderCards.Children[0] && !board.Game.OrderIndices.Any(k=>
+                    Enumerable.Range(0,board.Game.Length(k)).Any(j=>board.Game.Request(k,j) is 2 or 3)))
+                    throw new Exception("Unchanged order replaced");
                 if(board.Game[28]!=3) throw new Exception("Merge failed "+w);
 
                 if(w==900)

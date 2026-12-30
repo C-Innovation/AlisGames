@@ -34,7 +34,20 @@ public partial class MagicPage : BasePage<MagicViewModel>
         this.saveFile = saveFile;
         InitializeComponent();
         DialogBackdrop.Bind(Shade,DismissButton,()=>Close(null,new RoutedEventArgs()));
-        GameLayout.Adapt(this,Surface);
+        // Keep the phone's five rows, including the separate scrolling order strip.
+        if(!OperatingSystem.IsAndroid() && Surface.Parent is Grid layoutRoot)
+        {
+            layoutRoot.Children.Remove(Surface);
+            var frame=new Viewbox { Child=Surface };
+            layoutRoot.Children.Insert(0,frame);
+            SizeChanged+=(_,args)=>{
+                var size=args.NewSize;
+                if(size.Width<=0 || size.Height<=0) return;
+                double height=Math.Clamp(size.Height,560,900);
+                Surface.Height=height-12;
+                Surface.Width=Math.Max(1,Math.Min(660,height*size.Width/size.Height)-12);
+            };
+        }
         try { ViewModel.Game = Workshop.Load(saveFile); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -52,6 +65,10 @@ public partial class MagicPage : BasePage<MagicViewModel>
         };
         previousStars = G.Profile.Stars;
         Board.Changed += Update;
+        Board.Redeemed+=id=>{
+            if(G.Sound) GameAudio.Play?.Invoke("order");
+            Fireworks.ShowReward(ResourcePrize(id));
+        };
         Board.Cooling += Cooldown;
         Board.NoEnergy += () => Fireworks.ShowNotice("нет энергии");
         Board.NoSpace += () => Fireworks.ShowNotice("На поле нет места");
@@ -125,17 +142,18 @@ public partial class MagicPage : BasePage<MagicViewModel>
         {
             int left = G.Remaining(f), price = G.SkipPrice(f);
             if (left == 0) { Close(); Update(false); return; }
-            hint.Text = $"{Workshop.Name(SourceId(f))} · осталось {left} с   ·   ◆ {G.Gems}";
+            var message = $"{Workshop.Name(SourceId(f))} · осталось {left} с   ·   ◆ {G.Gems}";
             skip.IsEnabled = G.Gems >= price;
             skip.Content = Text($"ϟ  →  ◆ {price}", "#FFE293");
-            if (!skip.IsEnabled) hint.Text += $"\nНе хватает ◆ {price-G.Gems}";
+            hint.Text=skip.IsEnabled ? message : message+$"\nНе хватает ◆ {price-G.Gems}";
         };
         refreshDialog();
     }
 
+    static string ResourcePrize(int id)=>$"+{ResourceValue(id)} {(id<88 ? "◆" : "ϟ")}";
     private string SourceInfo(int id)
     {
-        if(id==Box) return $"Волшебный ящик · зарядов {G.Charges(Board.Selected)}/20";
+        if(id is Box or ResourceBox) return $"{Workshop.Name(id)} · зарядов {G.Charges(Board.Selected)}/20";
         int f = Family(id), wait = G.Remaining(f);
         if(G.NeedsMerge(f)) return G.Amount(id)==2
             ? $"{Workshop.Name(id)} · соедините два одинаковых генератора для улучшения"
@@ -159,8 +177,8 @@ public partial class MagicPage : BasePage<MagicViewModel>
         Experience.Maximum=G.Needed;
         Experience.Value=G.Level==100 ? G.Needed : G.Xp;
         Special.Content = $"◈ {G.Profile.Stars}";
-        Balance.Text = $"◆ {G.Gems}";
-        ToolTip.SetTip(Cards,$"Джокер ×{G.Jokers} · Волшебный ящик ×{G.Boxes}");
+        Currency.Set(Balance,$"◆ {G.Gems}");
+        ToolTip.SetTip(Cards,$"Джокер ×{G.Jokers} · Волшебный ящик ×{G.Boxes} · Ресурсный бонус ×{G.ResourceBoxes}");
         Power.Text = $"ϟ {G.Energy}/{G.MaxEnergy}";
         ToolTip.SetTip(Store, $"Склад {Enumerable.Range(0,G.Slots).Count(i => G.Stored(i)!=0)}/{G.Slots}");
     }
@@ -189,6 +207,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
             G.Full && (id == 0 || Source(id)) ? "Поле заполнено. Соедините пару или перетащите предмет на склад." :
             id == 0 ? "Выберите источник, затем нажмите ещё раз или удерживайте." :
             id==Joker ? "Перетащите Джокера на предмет для улучшения или верните карту в хранилище." :
+            IsResource(id) ? $"{Workshop.Name(id)} · Нажмите дважды для обмена на {ResourcePrize(id)}" :
             Source(id) ? SourceInfo(id) :
             $"{Workshop.Name(id)} · {Tier(id)}/{Limit(id)}" +
             (Tier(id) == Limit(id) ? " · Высшая ступень!" : " → " + Workshop.Name(id + 1));
@@ -261,7 +280,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
                 {
                     if (!G.TradeStar(energy)) return;
                     Finish();
-                    if (!saveError) Fireworks.ShowReward(energy ? "+50 энергии" : "+100 алмазов");
+                    if (!saveError) Fireworks.ShowReward(energy ? "+50 энергии" : "+100 ◆");
                 });
             },true);
             button.IsEnabled = !saveError && G.Profile.Stars>0;
@@ -321,26 +340,32 @@ public partial class MagicPage : BasePage<MagicViewModel>
         card.Margin=new(2);
         card.Height=55;
         grid.Children.Add(card);
-        var boxFace=new Grid();
-        boxFace.Children.Add(Icon(Box,45));
-        boxFace.Children.Add(new Border { HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right,
-            VerticalAlignment=Avalonia.Layout.VerticalAlignment.Bottom, Background=Brushes.MidnightBlue,
-            Child=Text($"×{G.Boxes}","#FFE298") });
-        var boxSlot=ActionButton(boxFace,()=>{
-            if(G.Boxes==0) { Fireworks.ShowNotice("Соберите три скипетра"); return; }
-            int index=G.PlaceBox();
-            if(index<0) { NoSpace(); return; }
-            Close();
-            Board.Selected=index;
-            Update(true);
-        },G.Boxes>0);
-        boxSlot.Padding=new(1);
-        boxSlot.Margin=new(2);
-        boxSlot.Height=55;
-        grid.Children.Add(boxSlot);
-        for (int i=2;i<10;i++)
+        foreach(int source in new[]{Box,ResourceBox})
+        {
+            bool resource=source==ResourceBox;
+            int amount=resource ? G.ResourceBoxes : G.Boxes;
+            var boxFace=new Grid();
+            boxFace.Children.Add(Icon(source,45));
+            boxFace.Children.Add(new Border { HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Right,
+                VerticalAlignment=Avalonia.Layout.VerticalAlignment.Bottom, Background=Brushes.MidnightBlue,
+                Child=Text($"×{amount}","#FFE298") });
+            var slot=ActionButton(boxFace,()=>{
+                if(amount==0) { Fireworks.ShowNotice(resource ? "Соберите три солнечных доспеха" : "Соберите три скипетра"); return; }
+                int index=G.PlaceBox(resource);
+                if(index<0) { NoSpace(); return; }
+                Close();
+                Board.Selected=index;
+                Update(true);
+            },amount>0);
+            slot.Padding=new(1);
+            slot.Margin=new(2);
+            slot.Height=55;
+            grid.Children.Add(slot);
+        }
+        for (int i=3;i<10;i++)
             grid.Children.Add(new Border { Background=Brush.Parse("#292047"), CornerRadius=new(12), Margin=new(2), Height=55 });
         Body.Children.Add(grid);
+        Body.Children.Add(Text("Ресурсный бонус · 20 зарядов за три солнечных доспеха. Нажмите на выпавший предмет дважды для обмена."));
         Body.Children.Add(Text("Волшебный ящик · 20 зарядов за три скипетра."));
         Body.Children.Add(Text("Джокер · за каждый третий уровень. Если карт нет, нажмите на ячейку для покупки.", "#FFE298"));
         if (Selected==Joker)
@@ -440,14 +465,16 @@ public partial class MagicPage : BasePage<MagicViewModel>
             bool trade=key>BoxOrder;
             if(key==BoxOrder) Part("×3","#FFFFFF");
             if(!trade) Part($"+{G.Points(key)} XP",XpColor);
-            int gems=trade ? TradeGems : G.Bonus(key);
-            int energy=trade ? 10 : G.Bonus(key,true);
+            int gems=key==Armor ? 1000 : trade ? TradeGems : G.Bonus(key);
+            int energy=key==Armor ? 100 : trade ? 10 : G.Bonus(key,true);
             if(gems>0) Part($"◆{gems}",GemColor);
             if(energy>0) Part($"ϟ{energy}",EnergyColor);
+            if(key==Armor) line.Children.Add(Icon(ResourceBox,20));
         }
         return line;
     }
 
+    static readonly IBrush CompleteItem=Brush.Parse("#237F74"),PartialItem=Brush.Parse("#1978B3");
     private Button OrderCard(int key,bool ready)
     {
         bool trade=key>BoxOrder;
@@ -457,10 +484,13 @@ public partial class MagicPage : BasePage<MagicViewModel>
         for(int j=0;j<count;j++)
         {
             bool present=trade || G.Ready(key,j);
-            var icon=Icon(trade ? key : G.Request(key,j),49);
+            int item=trade ? key : G.Request(key,j);
+            if(present && (ready || Board.OrderColors[item]==null))
+                Board.OrderColors[item]=ready ? CompleteItem : PartialItem;
+            var icon=Icon(item,49);
             icon.Opacity=present ? 1 : .60;
             items.Children.Add(new Border { Child=icon,CornerRadius=new(12),
-                Background=Brush.Parse(ready ? "#237F74" : present ? "#1978B3" : "#30254F") });
+                Background=ready ? CompleteItem : present ? PartialItem : Brush.Parse("#30254F") });
         }
         var content=new StackPanel { Spacing=3 };
         content.Children.Add(items);
@@ -470,7 +500,7 @@ public partial class MagicPage : BasePage<MagicViewModel>
             if(!Board.Consume(()=>G.Exchange(key))) return;
             if(G.Sound) GameAudio.Play?.Invoke("order");
             Finish();
-            Fireworks.ShowReward(key==Scepter ? "Волшебный ящик в хранилище" : $"+{TradeGems} ◆   +10 ϟ");
+            Fireworks.ShowReward(key==Scepter ? "Волшебный ящик в хранилище" : key==Armor ? "+1000 ◆   +100 ϟ   Ресурсный бонус" : $"+{TradeGems} ◆   +10 ϟ");
         },ready);
         button.HorizontalContentAlignment=Avalonia.Layout.HorizontalAlignment.Center;
         button.Padding=new(8,5);
@@ -482,10 +512,26 @@ public partial class MagicPage : BasePage<MagicViewModel>
         return button;
     }
 
+    private (int key,int item,bool present)[] shownItems=[];
+
+    private IEnumerable<(int key,int item,bool present)> OrderItems()
+    {
+        foreach(int key in Triples) yield return (key,key,true);
+        foreach(int key in G.OrderIndices)
+            for(int j=0;j<G.Length(key);j++)
+                yield return (key,G.Request(key,j),G.Ready(key,j));
+    }
+
     private void BuildOrders()
     {
+        // A move unrelated to orders must not recreate cards or interrupt their slide.
+        var items=OrderItems().ToArray();
+        if(Orders.Children.Count>0 && shownItems.SequenceEqual(items)) return;
+        shownItems=items;
         slide?.Stop();
         bool Ready(int key)=>key>BoxOrder || G.Ready(key);
+        Array.Clear(Board.OrderColors);
+        Board.InvalidateVisual();
         var keys=Triples.Concat(G.OrderIndices).OrderByDescending(Ready).ToArray();
         var old=positions.ToDictionary(p=>p.Key,p=>p.Value);
         var exiting=Orders.Children.OfType<Button>().Where(b=>b.Tag is int k && !keys.Contains(k) && old.ContainsKey(k)).ToArray();
@@ -657,8 +703,19 @@ public partial class MagicPage : BasePage<MagicViewModel>
     {
         Show("Коллекции");
         Body.Children.Add(Text("Нажмите на предмет, чтобы узнать его название. Нижние пять предметов доступны со 2-го уровня источника."));
-        foreach (int f in Enumerable.Range(0,5).OrderByDescending(f => Selected>0 && Family(Selected)==f))
+        foreach (int f in Enumerable.Range(0,6).OrderByDescending(f => Selected>0 && Family(Selected)==f))
         {
+            if(f==5)
+            {
+                var info=Text("Двойное нажатие обменивает предмет на алмазы или энергию.");
+                var items=new Avalonia.Controls.Primitives.UniformGrid { Columns=5 };
+                Body.Children.Add(Text("Ресурсный бонус · 20 зарядов","#FFDD93"));
+                foreach(int item in Enumerable.Range(83,10))
+                    items.Children.Add(ActionButton(Icon(item,44),()=>info.Text=$"{Workshop.Name(item)} · {ResourcePrize(item)}",item==Selected));
+                Body.Children.Add(items);
+                Body.Children.Add(info);
+                continue;
+            }
             int rank = G.Rank(f);
             Body.Children.Add(Text($"{Workshop.Name(SourceId(f))} · ур. {rank}/{(f==4 ? 6 : RankAt(f,100))}", "#FFDD93"));
             var label = Text(rank switch

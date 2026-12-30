@@ -46,7 +46,7 @@ public partial class MainPage : BasePage<MainPageViewModel>
         if (profile!=null)
         {
             if (profile.WorkshopStarted) Play.Content="Продолжить";
-            Wallet.Text=$"◈ {profile.Stars}";
+            Currency.Set(Wallet,$"◈ {profile.Stars}");
         }
         SizeChanged += (_,e) =>
         {

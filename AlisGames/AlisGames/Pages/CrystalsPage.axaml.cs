@@ -126,7 +126,7 @@ public partial class CrystalsPage : BasePage
 
     private void Update()
     {
-        Wallet.Text=$"◆ {G.Gems}";
+        Currency.Set(Wallet,$"◆ {G.Gems}");
         Stars.Content=$"◈ {save.Profile.Stars}";
         Energy.Content=$"ϟ {G.Energy}/{G.MaxEnergy}";
         Level.Content=$"Уровень {G.Level}  ·  ◆ {G.Reward}  ›";
@@ -251,7 +251,7 @@ public partial class CrystalsPage : BasePage
     {
         if(Board.Busy || Flight.Active || failed) return;
         Show("Начать с первого уровня?");
-        Say("Поле и прогресс «Кристаллов» будут сброшены. У вас будет 50 энергии и 250 алмазов. Отменить сброс нельзя.");
+        Say("Поле и прогресс «Кристаллов» будут сброшены. У вас будет 50 энергии и 250 ◆. Отменить сброс нельзя.");
         Say("Особые алмазы, пароль, задания дня и другие игры сохранятся.");
         ButtonFor("Начать заново",()=>{ G.Reset(); Start(); Commit(); });
     }

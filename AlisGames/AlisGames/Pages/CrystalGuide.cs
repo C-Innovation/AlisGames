@@ -26,7 +26,7 @@ public sealed class CrystalGuide : Control
     {
         var text=new FormattedText(value,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
             new Typeface(FontFamily.Default,FontStyle.Normal,FontWeight.Bold),size,color);
-        c.DrawText(text,new Point(x-text.Width/2,y-text.Height/2));
+        Currency.Draw(c,text,value,new Point(x-text.Width/2,y-text.Height/2));
     }
 
     public override void Render(DrawingContext c)

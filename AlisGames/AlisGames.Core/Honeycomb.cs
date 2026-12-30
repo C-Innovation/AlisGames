@@ -202,31 +202,43 @@ public sealed class Honeycomb : AttemptGame
     // Every pour removes one colour segment, including when it exposes another match.
     private void Resolve(int focus)
     {
-        // Keep a bridge intact until every matching neighbour has poured into it.
-        bool bridge=neighbors[focus].Count(j=>Occupied(j) && piles[j][^1]==piles[focus][^1])>=2;
         while(true)
         {
-            int from=-1,to=-1;
-            for(int pass=-1;pass<Count && from<0;pass++)
+            // Gather one connected top colour from the leaves inward. Removing
+            // a bridge first would strand the piles on its far side.
+            int root=-1;
+            bool Matches(int i,int j)=>Occupied(j) && piles[i][^1]==piles[j][^1];
+            for(int pass=-1;pass<Count;pass++)
             {
                 int i=pass<0 ? focus : pass;
                 if(!Occupied(i)) continue;
-                foreach(int j in neighbors[i])
-                {
-                    if(!Occupied(j) || piles[i][^1]!=piles[j][^1]) continue;
-                    bool uncover=!(bridge && pass==-1) && Run(i)<piles[i].Count && Run(j)==piles[j].Count;
-                    (from,to)=uncover ? (i,j) : (j,i);
-                    break;
-                }
+                int degree=0;
+                foreach(int j in neighbors[i]) if(Matches(i,j)) degree++;
+                if(degree>=2) { root=i; break; }
+                if(degree==1 && root<0) root=i;
             }
-            if(from>=0)
+            if(root>=0)
             {
-                if(to!=focus) bridge=false;
-                int n=Run(from);
-                Record(from,to,n);
-                piles[to].AddRange(piles[from].GetRange(piles[from].Count-n,n));
-                piles[from].RemoveRange(piles[from].Count-n,n);
-                focus=to;
+                var seen=new bool[Count];
+                var tree=new List<(int cell,int parent)>{(root,-1)};
+                seen[root]=true;
+                for(int k=0;k<tree.Count;k++)
+                {
+                    int i=tree[k].cell;
+                    foreach(int j in neighbors[i].Reverse())
+                        if(!seen[j] && Matches(i,j)) { tree.Add((j,i)); seen[j]=true; }
+                }
+                for(int k=tree.Count-1;k>0;k--)
+                {
+                    var (from,to)=tree[k];
+                    if(tree.Count==2 && Run(to)<piles[to].Count && Run(from)==piles[from].Count)
+                        (from,to)=(to,from);
+                    int n=Run(from);
+                    Record(from,to,n);
+                    piles[to].AddRange(piles[from].GetRange(piles[from].Count-n,n));
+                    piles[from].RemoveRange(piles[from].Count-n,n);
+                    focus=to;
+                }
                 continue;
             }
             int clear=Array.FindIndex(piles,0,Count,p=>p.Count>=Threshold && p.TakeLast(Threshold).All(c=>c==p[^1]));
@@ -235,7 +247,6 @@ public sealed class Honeycomb : AttemptGame
             Record(clear,-2,amount);
             piles[clear].RemoveRange(piles[clear].Count-amount,amount);
             Score+=amount;
-            bridge=false;
             focus=clear;
         }
         int collected=Steps.Sum(s=>s.To==-2 ? s.Count : 0);

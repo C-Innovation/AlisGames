@@ -126,6 +126,22 @@ finally { profileRoot.Delete(true); }
         Check(lineGame.Steps[1].From==0 && lineGame.Steps[1].To==1 &&
               lineGame.Steps[2].From==2 && lineGame.Steps[2].To==1);
         Check(lineGame[1].SequenceEqual(new byte[]{2,2}) && !lineGame.Occupied(0) && !lineGame.Occupied(2));
+        // The second colour jumps off the bridge and exposes a line of three.
+        using(var stream=File.OpenWrite(honeyFile))
+        using(var writer=new BinaryWriter(stream))
+        {
+            stream.Position=start+31;
+            for(int i=0;i<game.Count+3;i++)
+            {
+                byte[] pile=i==0 || i==2 ? [1,1,1,1] : i==1 ? [1,1,2,2] : i==game.Count ? [2,2] : [];
+                writer.Write(pile.Length);
+                writer.Write(pile);
+            }
+            stream.SetLength(stream.Position);
+        }
+        var cascade=Workshop.Load(honeyFile).Honey;
+        const int near=4;
+        Check(cascade.Place(0,near) && cascade.Score==10 && !cascade.Occupied(1));
         // Previous layout used 133 cells at level 200. Its tray follows cell 132.
         File.WriteAllBytes(honeyFile,saved);
         using(var stream=File.OpenWrite(honeyFile))
@@ -682,7 +698,7 @@ try
     var packed=Workshop.Load(file,clock);
     Check(packed.Full && packed.PlaceJoker()<0 && packed.Jokers==6 && packed.Generate(13)<0);
     // A full pre-upgrade board owes two promotions per family at level 22.
-    full=full[..^(400+4+Workshop.Count+3)];
+    full=full[..^(400+4+Workshop.Count+3+(BitConverter.ToInt32(full)>=4000 ? 5 : 0))];
     BitConverter.GetBytes(12).CopyTo(full,0);
     Array.Clear(full,116,4);
     File.WriteAllBytes(file,full);
@@ -1015,11 +1031,11 @@ try
     }
     Check(game.Level==100 && game.MaxEnergy==695 && game.Jokers==33 && game.Energy==10230+50*delivered);
     Check(Enumerable.Range(0,4).All(f=>game.Rank(f)==6));
-    Check(game.HasBoxOrder && game.Length(Workshop.BoxOrder) is 1 or 2);
+    Check(game.HasBoxOrder && game.Length(Workshop.BoxOrder) is 2 or 3);
     int order=Workshop.BoxOrder;
     game.Save(file);
     var supply=File.ReadAllBytes(file);
-    var spaces=Enumerable.Range(0,Workshop.Count).Where(i=>game[i]==0).Take(5).ToArray();
+    var spaces=Enumerable.Range(0,Workshop.Count).Where(i=>game[i]==0).Take(6).ToArray();
     for(int j=0;j<3;j++) supply[4+spaces[j]]=Workshop.Scepter;
     for(int j=0;j<game.Length(order);j++) supply[4+spaces[j+3]]=(byte)game.Request(order,j);
     File.WriteAllBytes(file,supply);
@@ -1043,6 +1059,32 @@ try
         armory.Remove(drop);
     }
     Check(armory[other]==0 && armory.Charges(other)==0);
+    armory.Save(file);
+    supply=File.ReadAllBytes(file);
+    var emptyCells=Enumerable.Range(0,Workshop.Count).Where(i=>armory[i]==0).Take(13).ToArray();
+    for(int j=0;j<3;j++) supply[4+emptyCells[j]]=Workshop.Armor;
+    File.WriteAllBytes(file,supply);
+    armory=Workshop.Load(file,clock);
+    int oldGems=armory.Gems,oldEnergy=armory.Energy;
+    Check(armory.Exchange(Workshop.Armor) && armory.ResourceBoxes==1);
+    Check(armory.Gems==oldGems+1000 && armory.Energy==oldEnergy+100);
+    armory.Save(file);
+    supply=File.ReadAllBytes(file);
+    for(int j=3;j<13;j++) supply[4+emptyCells[j]]=(byte)(80+j);
+    File.WriteAllBytes(file,supply);
+    armory=Workshop.Load(file,clock);
+    for(int j=3;j<13;j++) Check(armory.Redeem(emptyCells[j]) && !armory.Redeem(emptyCells[j]));
+    Check(armory.Gems==oldGems+1393 && armory.Energy==oldEnergy+301);
+    int dispenser=armory.PlaceBox(true);
+    Check(dispenser>=0 && armory.ResourceBoxes==0);
+    for(int j=20;j>0;j--)
+    {
+        if(j==12) {armory.Save(file);armory=Workshop.Load(file,clock);}
+        Check(armory.Charges(dispenser)==j);
+        int dropped=armory.Generate(dispenser);
+        Check(Workshop.IsResource(armory[dropped]) && Workshop.Tier(armory[dropped]) is >=1 and <=3 && armory.Redeem(dropped));
+    }
+    Check(armory[dispenser]==0);
     while(game.Slots<10) Check(game.Unlock());
     Check(!game.Unlock());
 }
@@ -1145,6 +1187,10 @@ if (args.Length>0)
     shell.Width=360;
     shell.Content=equipment;
     Snapshot("armory");
+    equipment.Children.Clear();
+    for(int id=Workshop.ResourceBox;id<=92;id++)
+        equipment.Children.Add(new ItemIcon { Item=id, Rank=id==Workshop.ResourceBox ? 6 : 0,Width=80,Height=80 });
+    Snapshot("resources");
     shell.Width=360;
     shell.Height=740;
     var jewelPath=Path.GetTempFileName();

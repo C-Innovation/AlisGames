@@ -55,7 +55,7 @@ internal sealed class ParentForm : StackPanel
             resource=attempts!=null
                 ? Amount("Попытки",0,attempts.AttemptLimit-attempts.Attempts,1)
                 : Amount("Энергия",1,Workshop.MaxEnergyGift,100);
-            gems=Amount("Алмазы",1,Workshop.MaxGemGift,100);
+            gems=Amount("Алмазы ◆",1,Workshop.MaxGemGift,100);
             Label("Родительский пароль");
         }
         Children.Add(password);

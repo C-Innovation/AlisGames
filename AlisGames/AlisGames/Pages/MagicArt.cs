@@ -21,6 +21,16 @@ public sealed class MagicArt : Control
     private static readonly FormattedText[] Labels = Enumerable.Range(0,11).Select(i =>
         new FormattedText(i==0 ? "+" : i.ToString(), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold), 21, Brushes.White)).ToArray();
+    static readonly Lazy<Bitmap> ResourcesSheet=new(()=>{
+        using var stream=AssetLoader.Open(new Uri("avares://AlisGames/Assets/Workshop/resources.png"));
+        return new Bitmap(stream);
+    });
+    internal static void Resource(DrawingContext context,int cell,Rect destination)
+    {
+        var sheet=ResourcesSheet.Value;
+        double w=sheet.Size.Width/4,h=sheet.Size.Height/3;
+        context.DrawImage(sheet,new Rect(cell%4*w,cell/4*h,w,h),destination);
+    }
     private static readonly Lazy<Bitmap>[] Sheets = Enumerable.Range(0,5).Select(f =>
         new Lazy<Bitmap>(() =>
         {
@@ -63,7 +73,13 @@ public sealed class MagicArt : Control
             return;
         }
         int f = Workshop.Family(id), tier = Workshop.Tier(id);
-        if (rank>0 && f!=4 && Workshop.Source(id))
+        if(f==5)
+        {
+            int cell=id switch { 82=>10,87=>8,92=>9,<87=>id-83,_=>id-84 };
+            Resource(c,cell,new Rect(1,5,98,88));
+            if(id==Workshop.ResourceBox) return;
+        }
+        else if (rank>0 && f!=4 && Workshop.Source(id))
             GeneratorArt.Draw(c,f,rank);
         else
         {

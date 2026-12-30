@@ -25,6 +25,7 @@ public partial class App : Application
     /// <inheritdoc />
     public override void Initialize()
     {
+        Currency.Install();
         AvaloniaXamlLoader.Load(this);
     }
 

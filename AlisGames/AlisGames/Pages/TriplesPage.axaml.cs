@@ -150,14 +150,14 @@ public partial class TriplesPage : BasePage
     {
         Lives.Content=$"♥ {G.Attempts}/{AttemptGame.MaxAttempts}  +";
         int seconds=G.NextAttempt;
-        Stats.Text=$"Карт {G.Remaining}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : "");
+        Currency.Set(Stats,$"Карт {G.Remaining}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : ""));
     }
 
     private void Update()
     {
         UpdateAttempts();
         Title.Text=$"Уровень {G.Level} / 200 ▾";
-        Balance.Text=$"◆ {G.Gems}";
+        Currency.Set(Balance,$"◆ {G.Gems}");
         Stars.Content=$"◈ {save.Profile.Stars}";
         Audio.Symbol=G.Sound ? "Выключить звук" : "Включить звук";
         Store.IsEnabled=G.Row.Length>=3;
@@ -224,7 +224,7 @@ public partial class TriplesPage : BasePage
         if (Board.Busy) return;
         resetting=true;
         Ask("Начать «Волшебные тройки» с уровня 1?",
-            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 обычных алмазов и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
+            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 ◆ и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
             "Сбросить и начать игру",()=>
             {
                 G.NewGame();
@@ -247,7 +247,7 @@ public partial class TriplesPage : BasePage
     }
     private void Trade(object? sender,RoutedEventArgs e)
     {
-        Ask("Обмен особого алмаза",$"Общий баланс  ◈ {save.Profile.Stars}\nОдин особый алмаз добавит 100 обычных в «Волшебных тройках».",
+        Ask("Обмен особого алмаза",$"Общий баланс  ◈ {save.Profile.Stars}\nОдин особый алмаз добавит 100 ◆ в «Волшебных тройках».",
             "1 ◈   →   100 ◆",()=>{ if(G.Exchange()) Commit(); },save.Profile.Stars>0 && !failed);
     }
     private void ShowLevels(object? sender,RoutedEventArgs e)

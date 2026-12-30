@@ -80,8 +80,9 @@ public sealed partial class Workshop
         using (var w = new BinaryWriter(File.Create(path + ".tmp")))
         {
             int format=beads==null ? (triples==null ? 15 : 16) : (triples==null ? 19 : 20);
-            bool extended=HasBoxOrder || Boxes>0 || cells.Any(x=>(x&127)>=Box) || storage.Any(x=>x>=Box) || Flasks.HasMoreScores;
-            w.Write((HasPuzzle ? 2000 : 0)+format+(extended ? 6 : 0)+(HasHoney ? 400 : 0));
+            bool resources=ResourceBoxes>0 || third[BoxOrder]!=0 || cells.Any(x=>(x&127)>=ResourceBox) || storage.Any(x=>x>=ResourceBox);
+            bool extended=resources || HasBoxOrder || Boxes>0 || cells.Any(x=>(x&127)>=Box) || storage.Any(x=>x>=Box) || Flasks.HasMoreScores;
+            w.Write((resources ? 4000 : 0)+(HasPuzzle ? 2000 : 0)+format+(extended ? 6 : 0)+(HasHoney ? 400 : 0));
             w.Write(cells);
             w.Write(storage);
             w.Write(orders,0,6);
@@ -117,6 +118,7 @@ public sealed partial class Workshop
                 w.Write(orders,8,2);
                 w.Write(energyMask[BoxOrder]);
             }
+            if(resources) { w.Write(ResourceBoxes); w.Write(third[BoxOrder]); }
             honey?.Write(w);
             puzzle?.Write(w);
             if(HasPuzzle) Profile.WritePuzzleGoals(w);
@@ -133,7 +135,7 @@ public sealed partial class Workshop
         g.Profile.WorkshopStarted = true;
         using var stream = File.OpenRead(path);
         using var r = new BinaryReader(stream);
-        bool extended=false, manual=false, hasBeads=false;
+        bool resources=false, extended=false, manual=false, hasBeads=false;
         int version = 1;
         if (stream.Length == Count)
         {
@@ -152,6 +154,8 @@ public sealed partial class Workshop
         {
             if (stream.Length < 4) throw new InvalidDataException();
             version = r.ReadInt32();
+            resources=version>=4000;
+            if(resources) version-=4000;
             bool hasPuzzle=version>=1000;
             bool puzzleGoals=version>=2000;
             if(hasPuzzle) version-=puzzleGoals ? 2000 : 1000;
@@ -250,6 +254,14 @@ public sealed partial class Workshop
                     g.orders[9]!=0 && (g.orders[9] is >81 or Joker || Tier(g.orders[9])<2)))
                     throw new InvalidDataException();
             }
+            if(resources)
+            {
+                g.ResourceBoxes=r.ReadInt32();
+                byte extra=g.third[BoxOrder]=r.ReadByte();
+                if(!extended || g.ResourceBoxes<0 || extra!=0 &&
+                    (!g.HasBoxOrder || extra>81 || extra==Joker || Tier(extra)<(extra>=Box ? 3 : 2)))
+                    throw new InvalidDataException();
+            }
             if(hasHoney) g.Honey.Read(r,honeyGoals,expanded,balanced);
             if(hasPuzzle) g.Puzzle.Read(r);
             if(puzzleGoals) g.Profile.ReadPuzzleGoals(r);
@@ -261,7 +273,7 @@ public sealed partial class Workshop
             }
             if (g.Level is < 1 or > 100 || g.Slots is < 2 or > 10 || g.Energy < 0 ||
                 g.Xp < 0 || g.Gems < 0 || g.stamp < 0 ||
-                g.storage.Any(x => Source(x) || x==Joker || x > (extended ? 81 : 64)) ||
+                g.storage.Any(x => Source(x) || x==Joker || x > (resources ? 92 : extended ? 81 : 64)) ||
                 g.orders.Take(version<8 ? 6 : 2*g.OrderCount).Any(x => x is 0 or > 64 || Tier(x)<2))
                 throw new InvalidDataException();
         }
@@ -276,8 +288,8 @@ public sealed partial class Workshop
             if (g.OrderCount==4) g.Roll(3);
         }
         for (int i=0; i<Count; i++)
-            if (g[i]>(extended ? 81 : 65) || g[i]==Joker && (version<9 || g.IsClone(i)) ||
-                (g[i]==Box ? g.charges[i] is 0 or >20 : g.charges[i]!=0) || (g.IsClone(i) && (version<8 || Tier(g[i])<2)))
+            if (g[i]>(resources ? 92 : extended ? 81 : 65) || g[i]==Joker && (version<9 || g.IsClone(i)) ||
+                (g[i] is Box or ResourceBox ? g.charges[i] is 0 or >20 : g.charges[i]!=0) || (g.IsClone(i) && (version<8 || Tier(g[i])<2)))
                 throw new InvalidDataException();
         if(!manual)
         {
@@ -292,6 +304,7 @@ public sealed partial class Workshop
         if(!manual && g.Level is >=5 and <15 && g.used[3] is >=45 and <60)
             g.used[3]=(byte)(g.used[3]*45/60);
         if(!extended && g.HasBoxOrder) g.Roll(BoxOrder);
+        if(g.HasBoxOrder && g.orders[9]==0) g.orders[9]=g.ExtraRequest();
         g.RaiseOrderFloors();
         for (int f=0; f<4; f++)
         {

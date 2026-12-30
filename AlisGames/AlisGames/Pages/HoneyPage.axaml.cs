@@ -153,14 +153,14 @@ public partial class HoneyPage : BasePage
     {
         Lives.Content=$"♥ {G.Attempts}/{AttemptGame.MaxAttempts}  +";
         int seconds=G.NextAttempt;
-        Stats.Text=$"Цель {G.Target}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : "");
+        Currency.Set(Stats,$"Цель {G.Target}  ·  +{G.Reward} ◆"+(G.Attempts<AttemptGame.MaxAttempts ? $"  ·  ♥ {seconds/60:00}:{seconds%60:00}" : ""));
     }
 
     private void Update()
     {
         UpdateAttempts();
         Title.Text=$"Уровень {G.Level} / 200 ▾";
-        Balance.Text=$"◆ {G.Gems}";
+        Currency.Set(Balance,$"◆ {G.Gems}");
         Stars.Content=$"◈ {save.Profile.Stars}";
         Audio.Symbol=G.Sound ? "Выключить звук" : "Включить звук";
         Store.IsEnabled=Undo.IsEnabled=Shuffle.IsEnabled=!Board.Busy && !G.Won && !failed;
@@ -239,7 +239,7 @@ public partial class HoneyPage : BasePage
         if (Board.Busy) return;
         resetting=true;
         Ask("Начать «Самоцветные соты» с уровня 1?",
-            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 обычных алмазов и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
+            "Раскладка и текущий прогресс будут потеряны. Вы получите 250 ◆ и 10 попыток. Особые алмазы и другие игры сохранятся. Отменить сброс нельзя.",
             "Сбросить и начать игру",()=>
             {
                 G.NewGame();
@@ -263,7 +263,7 @@ public partial class HoneyPage : BasePage
     }
     private void Trade(object? sender,RoutedEventArgs e)
     {
-        Ask("Обмен особого алмаза",$"Общий баланс  ◈ {save.Profile.Stars}\nОдин особый алмаз добавит 100 обычных в «Самоцветных сотах».",
+        Ask("Обмен особого алмаза",$"Общий баланс  ◈ {save.Profile.Stars}\nОдин особый алмаз добавит 100 ◆ в «Самоцветных сотах».",
             "1 ◈   →   100 ◆",()=>{ if(G.Exchange()) Commit(); },save.Profile.Stars>0 && !failed);
     }
     private void ShowLevels(object? sender,RoutedEventArgs e)

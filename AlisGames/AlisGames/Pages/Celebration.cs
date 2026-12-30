@@ -10,6 +10,7 @@ public sealed class Celebration : Control
 {
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private long start;
+    private string caption="";
     private FormattedText? label;
     private static readonly IBrush[] Colors = [Brushes.Gold, Brushes.Aquamarine, Brushes.HotPink, Brushes.White];
 
@@ -29,6 +30,7 @@ public sealed class Celebration : Control
     {
         notice=isNotice;
         start = Environment.TickCount64;
+        caption=reward;
         label = new FormattedText(reward,System.Globalization.CultureInfo.InvariantCulture,
             FlowDirection.LeftToRight,new Typeface(FontFamily.Default,FontStyle.Normal,FontWeight.Bold),
             notice ? 17 : 20,notice ? Brushes.White : Brushes.Gold);
@@ -50,6 +52,6 @@ public sealed class Celebration : Control
         }
         y = notice ? Bounds.Height*.65 - 44*(1-Math.Pow(1-t,3)) : y-t*70;
         c.DrawRectangle(Brushes.MidnightBlue,new Pen(Brushes.Gold,2),new Rect(x-label.Width/2-15,y-7,label.Width+30,label.Height+14),16,16);
-        c.DrawText(label, new Point(x-label.Width/2,y));
+        Currency.Draw(c,label,caption, new Point(x-label.Width/2,y));
     }
 }
